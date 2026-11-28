@@ -259,10 +259,12 @@ export function setupKeyboard() {
   if (!languageLayout) {
     languageLayout = createKeyboardLayout(english)
   }
-  keyboardStyleElement = document.createElement('link')
-  keyboardStyleElement.rel = 'stylesheet'
-  keyboardStyleElement.href = cssURL
-  document.head.appendChild(keyboardStyleElement);
+  if (cssURL) {
+    keyboardStyleElement = document.createElement('link')
+    keyboardStyleElement.rel = 'stylesheet'
+    keyboardStyleElement.href = cssURL
+    document.head.appendChild(keyboardStyleElement);
+  }
 
   keyboardElement = document.createElement('div')
   keyboardElement.id = "virtual-keyboard"
