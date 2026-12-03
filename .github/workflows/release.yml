@@ -17,7 +17,7 @@ jobs:
           node-version: 22.x
       - name: Build
         run: |
-          npm install
+          npm ci
           npm run build
           cd dist/chrome && zip -r simple-virtual-keyboard.zip ./* && cd ../..
           mv dist/chrome/simple-virtual-keyboard.zip simple-virtual-keyboard.zip
