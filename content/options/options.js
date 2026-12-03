@@ -3,10 +3,8 @@ import {languageLayouts, resolveLanguage} from '../keyboard/layouts'
 // Saves options to chrome.storage
 function save_options() {
     const language = document.getElementById('keyboard-layout').value;
-    const theme = document.getElementById('keyboard-theme').value;
     chrome.storage.sync.set({
-        language: language,
-        theme: theme
+        language: language
     }).then(() => {
         // Update status to let user know options were saved.
         const status = document.getElementById('save');
@@ -30,11 +28,9 @@ function restore_options() {
 
     chrome.storage.sync.get({
         language: 'english',
-        theme: 'auto'
     }).then(items => {
         // Layouts that are gone fall back to English
         languageNode.value = resolveLanguage(items.language);
-        document.getElementById('keyboard-theme').value = items.theme;
     });
 }
 document.addEventListener('DOMContentLoaded', restore_options);

@@ -1,17 +1,3 @@
-// Colours of the dark theme, chosen with theme="dark" or by the system when no theme is set
-const dark = `
-    --vk-bg: #202124;
-    --vk-key: #3c4043;
-    --vk-key-active: #5f6368;
-    --vk-key-border: #17181a;
-    --vk-key-text: #e8eaed;
-    --vk-fn-key: #55585d;
-    --vk-fn-key-active: #6e7176;
-    --vk-hint: #9aa0a6;
-    --vk-popup: #3c4043;
-    --vk-shadow: rgba(0, 0, 0, .6);
-`
-
 // The keyboard lives in a shadow root, so these styles neither leak into the page nor pick up page styles.
 // The colours are custom properties on the host: "all" doesn't reset them, and a page rule for the
 // virtual-keyboard element wins over these defaults.
@@ -33,10 +19,18 @@ export default `
     --vk-accent-text: #fff;
 }
 
-:host([theme="dark"]) {${dark}}
-
-@media (prefers-color-scheme: dark) {
-    :host(:not([theme="light"])) {${dark}}
+/* The keyboard sets theme="dark" on a dark page */
+:host([theme="dark"]) {
+    --vk-bg: #202124;
+    --vk-key: #3c4043;
+    --vk-key-active: #5f6368;
+    --vk-key-border: #17181a;
+    --vk-key-text: #e8eaed;
+    --vk-fn-key: #55585d;
+    --vk-fn-key-active: #6e7176;
+    --vk-hint: #9aa0a6;
+    --vk-popup: #3c4043;
+    --vk-shadow: rgba(0, 0, 0, .6);
 }
 
 .hg-theme-default {

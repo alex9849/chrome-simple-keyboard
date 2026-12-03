@@ -93,26 +93,41 @@ export function setNativeValue(element, value) {
     element.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-// Black or white, whichever is easier to read on the colour (#rgb, #rrggbb, rgb() or rgba()); null for other formats
-export function readableTextColor(color) {
+// [r, g, b, alpha] of #rgb(a), #rrggbb(aa), rgb() or rgba() (comma or space syntax), null for other formats
+export function parseColor(color) {
     const value = String(color).trim();
-    let rgb = null;
     const hex = value.match(/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i);
     if (hex) {
         const digits = hex[1].length <= 4 ? [...hex[1]].map(d => d + d) : hex[1].match(/../g);
-        rgb = digits.slice(0, 3).map(d => parseInt(d, 16));
+        const [r, g, b, a = 255] = digits.map(d => parseInt(d, 16));
+        return [r, g, b, a / 255];
     }
-    const fn = value.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
+    const fn = value.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/i);
     if (fn) {
-        rgb = fn.slice(1, 4).map(Number);
+        const alpha = fn[4] === undefined ? 1 : Number(fn[4]) / (fn[5] ? 100 : 1);
+        return [Number(fn[1]), Number(fn[2]), Number(fn[3]), alpha];
     }
+    return null;
+}
+
+// Relative luminance (WCAG) of [r, g, b], 0 for black to 1 for white
+export function luminance([r, g, b]) {
+    const linear = c => {
+        c /= 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+
+// Below this luminance a colour counts as dark. Near the tie between black and white text (~0.18) white wins,
+// as on most accent colours.
+export const darkLuminance = 0.2;
+
+// Black or white, whichever is easier to read on the colour; null for formats parseColor() doesn't know
+export function readableTextColor(color) {
+    const rgb = parseColor(color);
     if (!rgb) {
         return null;
     }
-    // Relative luminance (WCAG): black text from 0.2 on, white near the tie (~0.18), as on most accent colours
-    const [r, g, b] = rgb.map(c => {
-        c /= 255;
-        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2 ? '#000' : '#fff';
+    return luminance(rgb) >= darkLuminance ? '#000' : '#fff';
 }

@@ -2,7 +2,8 @@
 
 import Keyboard from 'simple-keyboard';
 import keyboardStyles from './keyboardStyles';
-import {isVisible, triggerFormSubmit, dispatchKeyEvent, setNativeValue, getComposedParent, readableTextColor} from './utils'
+import {isVisible, triggerFormSubmit, dispatchKeyEvent, setNativeValue, getComposedParent, readableTextColor, parseColor,
+  luminance, darkLuminance} from './utils'
 import {languageLayouts, resolveLanguage, buildLayout} from './layouts'
 
 export {languageLayouts, resolveLanguage}
@@ -51,8 +52,6 @@ let numericMode = null
 let keyboardHideTask = null;
 let focusTask = null;
 let languageName = 'english';
-// 'auto' (the system's colour scheme), 'light' or 'dark'
-let theme = 'auto';
 // { color, text }: the accent colour (Enter, caps lock, selected long-press option), null for the default
 let accent = null;
 // Layers of the current language and field, see buildLayout()
@@ -75,6 +74,9 @@ let enableKeyboard = true;
 let listenersRegistered = false;
 let keyboardResizeObserver = null;
 let domObserver = null;
+// Watches the classes and styles of <html> and <body> while the keyboard is shown, a theme switch of the page
+let themeObserver = null;
+let themeTask = null;
 let keyboardHeight = 0;
 // Fixed or sticky ancestor of the focused field that was moved up above the keyboard
 let liftedElement = null;
@@ -116,15 +118,10 @@ export function getLanguageLayout() {
   return languageName
 }
 
-export function setKeyboardTheme(value) {
-  theme = ['light', 'dark'].includes(value) ? value : 'auto'
-  applyTheme()
-}
-
 // textColor is optional: black or white, whichever is easier to read on the accent
 export function setKeyboardAccent(color, textColor) {
   accent = color ? { color, text: textColor || getReadableTextColor(color) } : null
-  applyTheme()
+  applyAccent()
 }
 
 function getReadableTextColor(color) {
@@ -142,14 +139,9 @@ function getReadableTextColor(color) {
 }
 
 // Inline values on the host: they win over the stylesheet and over page rules
-function applyTheme() {
+function applyAccent() {
   if (!keyboardHost) {
     return
-  }
-  if (theme === 'auto') {
-    keyboardHost.removeAttribute('theme')
-  } else {
-    keyboardHost.setAttribute('theme', theme)
   }
   if (accent) {
     keyboardHost.style.setProperty('--vk-accent', accent.color)
@@ -217,6 +209,10 @@ function destroyKeyboard() {
   keyboardResizeObserver = null
   domObserver?.disconnect()
   domObserver = null
+  themeObserver?.disconnect()
+  themeObserver = null
+  cancelAnimationFrame(themeTask)
+  themeTask = null
 
   if (keyboard?.destroy) {
     keyboard.destroy()
@@ -258,7 +254,7 @@ export function setupKeyboard() {
   // A custom element with a shadow root keeps page styles out of the keyboard and the keyboard styles out of the page
   keyboardHost = document.createElement('virtual-keyboard')
   const shadowRoot = createShadowRoot(keyboardHost)
-  applyTheme()
+  applyAccent()
   document.body.append(keyboardHost)
 
   keyboardElement = document.createElement('div')
@@ -925,9 +921,66 @@ function showKeyboard() {
     keyboardHideTask = null;
   }
   placeKeyboard()
+  updateTheme()
+  if (!themeObserver && typeof MutationObserver === 'function') {
+    themeObserver = new MutationObserver(scheduleThemeUpdate)
+    for (const element of [document.documentElement, document.body]) {
+      themeObserver.observe(element, { attributes: true, attributeFilter: ['class', 'style'] })
+    }
+  }
   keyboardElement.style.display = ""
   updateKeyboardSpace()
   ensureVisible(inputElement)
+}
+
+function scheduleThemeUpdate() {
+  if (themeTask === null) {
+    themeTask = requestAnimationFrame(() => {
+      themeTask = null
+      updateTheme()
+    })
+  }
+}
+
+// The keyboard matches the page behind it: dark keys on a dark background
+function updateTheme() {
+  if (keyboardHost) {
+    keyboardHost.setAttribute('theme', luminance(getPageBackground()) < darkLuminance ? 'dark' : 'light')
+  }
+}
+
+// The colour the page shows at the bottom centre of the viewport, behind the keyboard: the backgrounds of the
+// element there and its ancestors, blended from the top down to the canvas
+function getPageBackground() {
+  const element = document.elementsFromPoint(window.innerWidth / 2, window.innerHeight - 1)
+    .find(el => el !== keyboardHost)
+  // A body shorter than the viewport still paints its background on the canvas below <html>
+  const layers = []
+  for (let el = element || document.body; el; el = getComposedParent(el)) {
+    layers.push(el)
+  }
+  if (document.body && !layers.includes(document.body)) {
+    layers.push(document.body)
+  }
+  const color = [0, 0, 0]
+  let coverage = 0
+  for (const el of layers) {
+    if (coverage >= 0.99) {
+      break
+    }
+    const [r, g, b, alpha] = parseColor(window.getComputedStyle(el).backgroundColor) || [0, 0, 0, 0]
+    const share = alpha * (1 - coverage)
+    color[0] += r * share
+    color[1] += g * share
+    color[2] += b * share
+    coverage += share
+  }
+  // The rest is the canvas: dark when the page asks for a dark colour scheme and the system has one
+  const scheme = window.getComputedStyle(document.documentElement).colorScheme + ' '
+    + (document.querySelector('meta[name="color-scheme"]')?.content || '')
+  const darkCanvas = /dark/.test(scheme) && (!/light/.test(scheme) || window.matchMedia('(prefers-color-scheme: dark)').matches)
+  const canvas = darkCanvas ? 18 : 255
+  return color.map(c => c + canvas * (1 - coverage))
 }
 
 function setImportantStyle(element, property, value) {
@@ -1041,6 +1094,8 @@ function hideKeyboard() {
   }
   keyboardHideTask = setTimeout(() => {
     keyboardHideTask = null;
+    themeObserver?.disconnect()
+    themeObserver = null
     keyboardElement.style.display = "none"
     restoreKeyboardSpace()
     placeKeyboard()
