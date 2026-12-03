@@ -1,8 +1,8 @@
 'use strict';
 
 import Keyboard from 'simple-keyboard';
-import cssURL from './contentScript.css';
-import {isVisible, triggerFormSubmit, isChildElement, dispatchKeyEvent, setNativeValue} from './utils'
+import keyboardStyles from './keyboardStyles';
+import {isVisible, triggerFormSubmit, dispatchKeyEvent, setNativeValue, getComposedParent} from './utils'
 import arabic from "simple-keyboard-layouts/build/layouts/arabic";
 import assamese from "simple-keyboard-layouts/build/layouts/assamese";
 import armenianEastern from "simple-keyboard-layouts/build/layouts/armenianEastern";
@@ -110,8 +110,20 @@ const ignoredInputTypes = ['range', 'date', 'time', 'datetime-local', 'month', '
   'radio', 'submit', 'reset', 'button', 'image', 'hidden']
 // Space between the focused field and the top of the keyboard
 const visibleMargin = 16
+const enterKeyLabels = { enter: "↵", done: "✓", go: "→", next: "⇥", previous: "⇤", search: "→", send: "➤" }
+const keyDisplay = {
+  "{tab}": "↹",
+  "{bksp}": "⌫",
+  "{downkeyboard}": "▼",
+  "{space}": " ",
+  "{lock}": "⇪",
+  "{shift}": "⇧",
+  "{enter}": enterKeyLabels.enter
+}
 
 let keyboard;
+// <virtual-keyboard> host, its shadow root holds the keyboard, the toggler and their styles
+let keyboardHost;
 let keyboardElement;
 let keyboardTogglerElement;
 let inputElement;
@@ -124,11 +136,13 @@ let shiftPressed = false;
 let lockPressed = false;
 let enableKeyboard = true;
 let listenersRegistered = false;
-let keyboardStyleElement;
 let keyboardResizeObserver = null;
+let domObserver = null;
 let keyboardHeight = 0;
-// Inline padding-bottom values that were there before the keyboard made room
-const savedPaddings = new Map()
+// Fixed or sticky ancestor of the focused field that was moved up above the keyboard
+let liftedElement = null;
+// Inline styles (per element and property) that were there before the keyboard made room
+const savedStyles = new Map()
 
 const windowEventTypes = ['input', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'selectstart', 'click']
 const windowEventHandlers = new Map()
@@ -209,7 +223,7 @@ export function setEnableKeyboard(value) {
 }
 
 function removeExistingKeyboardDom() {
-  document.querySelectorAll('#virtual-keyboard, #keyboard-toggler').forEach(element => {
+  document.querySelectorAll('virtual-keyboard, #virtual-keyboard, #keyboard-toggler').forEach(element => {
     element.remove()
   })
 }
@@ -237,6 +251,8 @@ function destroyKeyboard() {
 
   keyboardResizeObserver?.disconnect()
   keyboardResizeObserver = null
+  domObserver?.disconnect()
+  domObserver = null
 
   if (keyboard?.destroy) {
     keyboard.destroy()
@@ -255,11 +271,21 @@ function destroyKeyboard() {
   lockPressed = false
 
   removeExistingKeyboardDom()
+}
 
-  if (keyboardStyleElement?.isConnected) {
-    keyboardStyleElement.remove()
+function createShadowRoot(host) {
+  const root = host.attachShadow({ mode: 'open' })
+  try {
+    // A constructed stylesheet is not subject to the page's style-src CSP
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(keyboardStyles)
+    root.adoptedStyleSheets = [sheet]
+  } catch (e) {
+    const style = document.createElement('style')
+    style.textContent = keyboardStyles
+    root.append(style)
   }
-  keyboardStyleElement = null
+  return root
 }
 
 export function setupKeyboard() {
@@ -268,12 +294,11 @@ export function setupKeyboard() {
   if (!languageLayout) {
     languageLayout = createKeyboardLayout(english)
   }
-  if (cssURL) {
-    keyboardStyleElement = document.createElement('link')
-    keyboardStyleElement.rel = 'stylesheet'
-    keyboardStyleElement.href = cssURL
-    document.head.appendChild(keyboardStyleElement);
-  }
+
+  // A custom element with a shadow root keeps page styles out of the keyboard and the keyboard styles out of the page
+  keyboardHost = document.createElement('virtual-keyboard')
+  const shadowRoot = createShadowRoot(keyboardHost)
+  document.body.append(keyboardHost)
 
   keyboardElement = document.createElement('div')
   keyboardElement.id = "virtual-keyboard"
@@ -281,9 +306,9 @@ export function setupKeyboard() {
   // Taps inside the keyboard must not take the focus away from the input
   keyboardElement.onmousedown = e => e.preventDefault()
   keyboardElement.ontouchstart = e => e.preventDefault()
-  document.body.append(keyboardElement)
+  shadowRoot.append(keyboardElement)
   let keyboardWrapper = document.createElement('div')
-  keyboardWrapper.className = 'keyboard-wrapper simple-keyboard'
+  keyboardWrapper.className = 'simple-keyboard keyboard-wrapper'
   keyboardElement.append(keyboardWrapper)
 
   keyboardTogglerElement = document.createElement('div');
@@ -292,7 +317,7 @@ export function setupKeyboard() {
   keyboardTogglerElement.onmousedown = e => e.preventDefault();
   keyboardTogglerElement.ontouchstart = e => e.preventDefault()
   keyboardTogglerElement.onclick = e => toggleKeyboard();
-  document.body.append(keyboardTogglerElement);
+  shadowRoot.append(keyboardTogglerElement);
   document.addEventListener('focusin', focusChangeHandler, true);
   document.addEventListener('focusout', focusChangeHandler, true);
   window.addEventListener('resize', windowResizeHandler);
@@ -301,7 +326,7 @@ export function setupKeyboard() {
 
   windowEventTypes.forEach(type => {
     const handler = event => {
-      if(isChildElement(event.target, keyboardElement)) {
+      if(event.composedPath().includes(keyboardElement)) {
         event.preventDefault()
       }
     }
@@ -310,19 +335,11 @@ export function setupKeyboard() {
   });
   listenersRegistered = true
 
-  keyboard = new Keyboard({
+  keyboard = new Keyboard(keyboardWrapper, {
     onKeyPress: button => onKeyPress(button),
     onKeyReleased: button => onKeyRelease(button),
     ...languageLayout,
-    display: {
-      "{tab}": "↹",
-      "{bksp}": "⌫",
-      "{downkeyboard}": "▼",
-      "{space}": " ",
-      "{lock}": "⇪",
-      "{shift}": "⇧",
-      "{enter}": "↵"
-    },
+    display: keyDisplay,
     physicalKeyboardHighlight: true,
     physicalKeyboardHighlightBgColor: "#b6b6b6"
   });
@@ -330,6 +347,7 @@ export function setupKeyboard() {
     keyboardResizeObserver = new ResizeObserver(() => onKeyboardResize())
     keyboardResizeObserver.observe(keyboardElement)
   }
+  domObserver = new MutationObserver(onDomChange)
   hideKeyboard()
   scheduleAutoToggle()
 }
@@ -358,6 +376,18 @@ function onKeyboardResize() {
   }
   updateKeyboardSpace()
   ensureVisible(inputElement)
+}
+
+// Runs while a field has the focus: a removed field doesn't always fire a blur, and overlays that are added
+// to the body while the keyboard is up need room as well
+function onDomChange(records) {
+  if (inputElement && !inputElement.isConnected) {
+    onFocusOut()
+    return
+  }
+  if (isKeyboardShown() && records.some(record => record.target === document.body)) {
+    onKeyboardResize()
+  }
 }
 
 function onPhysicalKeyUp(event) {
@@ -578,6 +608,7 @@ function onFocus(target) {
   onFocusOut()
   inputElement = target
   numericMode = getNumericMode(target)
+  domObserver?.observe(document.body, { childList: true, subtree: true })
   updateLayout();
 
   if (inputElement.matches(".no-keyboard")) {
@@ -602,7 +633,7 @@ function ensureVisible(element) {
   }
   const keyboardTop = keyboardElement.getBoundingClientRect().top
 
-  let parent = element.parentElement || element.getRootNode()?.host
+  let parent = getComposedParent(element)
   while (parent && parent !== document.body && parent !== document.documentElement) {
     const overflowY = window.getComputedStyle(parent).overflowY
     if (/(auto|scroll|overlay)/.test(overflowY) && parent.scrollHeight > parent.clientHeight) {
@@ -611,7 +642,7 @@ function ensureVisible(element) {
       const bottom = Math.min(top + parent.clientHeight, keyboardTop)
       scrollIntoRange(parent, element.getBoundingClientRect(), top, bottom)
     }
-    parent = parent.parentElement || parent.getRootNode()?.host
+    parent = getComposedParent(parent)
   }
   scrollIntoRange(window, element.getBoundingClientRect(), 0, keyboardTop)
 }
@@ -631,7 +662,35 @@ function scrollIntoRange(scroller, rect, top, bottom) {
 }
 
 function showKeyboardToggler() {
+  placeKeyboard()
   keyboardTogglerElement.classList.remove("hidden");
+}
+
+// Like element.closest(), but also looks beyond shadow roots
+function closestComposed(element, selector) {
+  for (let el = element; el; el = getComposedParent(el)) {
+    if (el.matches?.(selector)) {
+      return el
+    }
+  }
+  return null
+}
+
+function getModalDialog(element) {
+  const dialog = closestComposed(element, 'dialog')
+  try {
+    return dialog?.matches(':modal') ? dialog : null
+  } catch (e) {
+    return null
+  }
+}
+
+// A modal <dialog> makes everything outside of it inert, so the keyboard has to live inside the dialog
+function placeKeyboard() {
+  const parent = getModalDialog(inputElement) || document.body
+  if (keyboardHost && keyboardHost.parentNode !== parent) {
+    parent.append(keyboardHost)
+  }
 }
 
 function hideKeyboardToggler() {
@@ -672,7 +731,9 @@ function handleEnter() {
 function handleTab(forward = true) {
   const element = inputElement
   pressKey('Tab', () => {
-    const focusable = Array.from(document.querySelectorAll('input, textarea, [contenteditable]'))
+    // The document or the shadow root the field lives in
+    const root = element.getRootNode()
+    const focusable = Array.from(root.querySelectorAll('input, textarea, [contenteditable]'))
       .filter(el => isEditable(el) && el.tabIndex >= 0 && isVisible(el))
     if (!focusable.length) {
       return
@@ -695,6 +756,7 @@ function onFocusOut() {
     element.blur()
   }
   numericMode = null
+  domObserver?.disconnect()
   hideKeyboard()
   hideKeyboardToggler()
 }
@@ -709,42 +771,87 @@ function showKeyboard() {
     clearTimeout(keyboardHideTask)
     keyboardHideTask = null;
   }
+  placeKeyboard()
   keyboardElement.style.display = ""
   updateKeyboardSpace()
   ensureVisible(inputElement)
 }
 
-function setImportantPadding(element, value) {
-  if (!savedPaddings.has(element)) {
-    savedPaddings.set(element, {
-      value: element.style.getPropertyValue('padding-bottom'),
-      priority: element.style.getPropertyPriority('padding-bottom')
+function setImportantStyle(element, property, value) {
+  let saved = savedStyles.get(element)
+  if (!saved) {
+    saved = new Map()
+    savedStyles.set(element, saved)
+  }
+  if (!saved.has(property)) {
+    saved.set(property, {
+      value: element.style.getPropertyValue(property),
+      priority: element.style.getPropertyPriority(property)
     })
   }
-  element.style.setProperty('padding-bottom', value, 'important')
+  element.style.setProperty(property, value, 'important')
+}
+
+function restoreStyles(element) {
+  for (const [property, saved] of savedStyles.get(element) || []) {
+    if (saved.value) {
+      element.style.setProperty(property, saved.value, saved.priority)
+    } else {
+      element.style.removeProperty(property)
+    }
+  }
+  savedStyles.delete(element)
+}
+
+// The nearest fixed or sticky ancestor of the field that sits at the bottom of the viewport (a footer or toolbar)
+// and still fits on the screen when it is moved up by the keyboard height
+function findBottomBar(element, currentShift) {
+  for (let el = element; el && el !== document.body && el !== document.documentElement; el = getComposedParent(el)) {
+    if (el.nodeType !== Node.ELEMENT_NODE || !/fixed|sticky/.test(window.getComputedStyle(el).position)) {
+      continue
+    }
+    const rect = el.getBoundingClientRect()
+    // undo our own shift before measuring
+    const shift = el === liftedElement ? currentShift : 0
+    if (rect.bottom + shift >= window.innerHeight - 2 && rect.top + shift - keyboardHeight >= 0) {
+      return el
+    }
+  }
+  return null
 }
 
 // Makes room below the page (and full screen overlays) so everything can be scrolled above the keyboard
 function updateKeyboardSpace() {
+  const currentShift = keyboardHeight
   keyboardHeight = keyboardElement.offsetHeight
+  const bar = findBottomBar(inputElement, currentShift)
+  if (liftedElement && liftedElement !== bar) {
+    restoreStyles(liftedElement)
+  }
+  liftedElement = bar
   const height = keyboardHeight + 'px'
   document.documentElement.style.setProperty('--vk-height', height)
   // A bit more than the keyboard, so even the last field of the page can sit above it
-  setImportantPadding(document.body, (keyboardHeight + visibleMargin) + 'px')
+  setImportantStyle(document.body, 'padding-bottom', (keyboardHeight + visibleMargin) + 'px')
   for (const fixed of document.querySelectorAll('.fixed-full')) {
-    setImportantPadding(fixed, height)
+    setImportantStyle(fixed, 'padding-bottom', height)
+  }
+  if (bar) {
+    setImportantStyle(bar, 'translate', `0 -${height}`)
+  }
+  const dialog = getModalDialog(inputElement)
+  if (dialog) {
+    // Centre the dialog in the space above the keyboard
+    setImportantStyle(dialog, 'bottom', height)
+    setImportantStyle(dialog, 'max-height', `calc(100% - ${height} - 2em - 6px)`)
   }
 }
 
 function restoreKeyboardSpace() {
-  for (const [element, saved] of savedPaddings) {
-    if (saved.value) {
-      element.style.setProperty('padding-bottom', saved.value, saved.priority)
-    } else {
-      element.style.removeProperty('padding-bottom')
-    }
+  for (const element of [...savedStyles.keys()]) {
+    restoreStyles(element)
   }
-  savedPaddings.clear()
+  liftedElement = null
   document.documentElement.style.removeProperty('--vk-height')
   keyboardHeight = 0
 }
@@ -783,6 +890,7 @@ function hideKeyboard() {
     keyboardHideTask = null;
     keyboardElement.style.display = "none"
     restoreKeyboardSpace()
+    placeKeyboard()
   })
 }
 
@@ -811,6 +919,7 @@ export function updateLayout() {
     return
   }
   keyboardElement.classList.toggle('vk-numeric', !!numericMode)
+  keyboard.setOptions({ display: { ...keyDisplay, "{enter}": getEnterLabel(inputElement) } })
   if(numericMode) {
     keyboard.setOptions({
       layout: numericLayouts[numericMode],
@@ -825,6 +934,18 @@ export function updateLayout() {
     keyboard.addButtonTheme("{downkeyboard}", "hg-downkeyboard-standard")
     updateShiftLayout()
   }
+}
+
+// enterkeyhint wins, otherwise a newline in multi-line fields, "go" in forms (Enter submits them) and a plain Enter
+function getEnterLabel(element) {
+  const hint = (element?.getAttribute('enterkeyhint') || '').toLowerCase()
+  if (enterKeyLabels[hint]) {
+    return enterKeyLabels[hint]
+  }
+  if (!element || element.isContentEditable || element.tagName === 'TEXTAREA') {
+    return enterKeyLabels.enter
+  }
+  return element.form || element.closest('form') ? enterKeyLabels.go : enterKeyLabels.enter
 }
 
 function updateShiftLayout() {

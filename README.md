@@ -19,3 +19,10 @@ Suggestions and pull requests are welcomed!.
 ---
 
 This project was bootstrapped with [Extension.JS](https://extension.js.org/)
+
+### Page integration
+
+- While the keyboard is shown, its height is published as the CSS variable `--vk-height` on `<html>`,
+  e.g. `max-height: calc(100vh - var(--vk-height, 0px))` keeps a popup above it.
+- The Enter key shows the field's `enterkeyhint` (`go`, `next`, `done`, `search`, `send`, ...).
+- The keyboard lives in the shadow root of a `<virtual-keyboard>` element, so page styles don't affect it.

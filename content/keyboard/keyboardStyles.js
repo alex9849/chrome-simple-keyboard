@@ -1,3 +1,10 @@
+// The keyboard lives in a shadow root, so these styles neither leak into the page nor pick up page styles
+export default `
+:host {
+    all: initial !important;
+    display: contents !important;
+}
+
 .hg-theme-default {
     background-color: #ececec;
     border-radius: 5px;
@@ -274,3 +281,4 @@ li.hg-candidate-box-list-item:active {
     visibility: hidden;
     transform: translateY(200%);
 }
+`

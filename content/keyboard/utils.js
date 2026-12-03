@@ -36,8 +36,9 @@ export function isVisible(el) {
     );
 }
 
-export function isChildElement(child, target) {
-    return !!child && !!target && target.contains(child)
+// The parent element, or the host when the element is the top of a shadow root
+export function getComposedParent(element) {
+    return element.parentElement || element.getRootNode?.()?.host || null;
 }
 
 const namedKeys = {
