@@ -84,4 +84,8 @@ test('tablet layouts: German, Danish, Norwegian, French', () => {
   assert.deepEqual(buildLayout('german').longPress.q, ['1'])
   assert.deepEqual(buildLayout('german').longPress.s.slice(0, 2), ['#', 'ß'])
   assert.deepEqual(buildLayout('russian').longPress['е'], ['5', 'ё'])
+  // Portuguese: R$ on ?123, € on the =\< layer and as the hint on d
+  assert.equal(buildLayout('portuguese').layout.symbols[1], '@ # R$ % & * - + ( ) {enter}')
+  assert.ok(buildLayout('portuguese').layout.symbols2[1].split(' ').includes('€'))
+  assert.equal(buildLayout('portuguese').longPress.d[0], '€')
 })

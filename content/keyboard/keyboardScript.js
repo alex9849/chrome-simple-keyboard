@@ -796,7 +796,13 @@ function handleEnter() {
     handleTab(hint === 'next')
     return
   }
+  // As on touch keyboards of mobile browsers: in a form without enterkeyhint, Enter moves on to the next field until the last one
+  const nextField = hint ? null : getNextFormField(element)
   pressKey('Enter', () => {
+    if (nextField) {
+      nextField.focus()
+      return
+    }
     if (element.isContentEditable) {
       if (!execEdit('insertLineBreak')) {
         insertText('\n')
@@ -811,6 +817,18 @@ function handleEnter() {
       onFocusOut()
     }
   })
+}
+
+// The next field of the element's form that the keyboard opens for, null for multi-line fields and the last field
+function getNextFormField(element) {
+  const form = element.form || element.closest('form')
+  if (!form || element.isContentEditable || element.tagName === 'TEXTAREA') {
+    return null
+  }
+  const fields = Array.from(form.querySelectorAll('input, textarea, [contenteditable]'))
+    .filter(el => el === element || (isEditable(el) && el.tabIndex >= 0 && isVisible(el)
+      && !el.matches('.no-keyboard, .no-keyboard-no-toggler')))
+  return fields[fields.indexOf(element) + 1] || null
 }
 
 function handleTab(forward = true) {
@@ -1072,7 +1090,8 @@ function render() {
   })
 }
 
-// enterkeyhint wins, otherwise a newline in multi-line fields, "go" in forms (Enter submits them) and a plain Enter
+// enterkeyhint wins, otherwise a newline in multi-line fields, "next" in forms with a later field, "go" on the last
+// field of a form (Enter submits it) and a plain Enter
 function getEnterLabel(element) {
   const hint = (element?.getAttribute('enterkeyhint') || '').toLowerCase()
   if (enterKeyLabels[hint]) {
@@ -1080,6 +1099,9 @@ function getEnterLabel(element) {
   }
   if (!element || element.isContentEditable || element.tagName === 'TEXTAREA') {
     return enterKeyLabels.enter
+  }
+  if (getNextFormField(element)) {
+    return enterKeyLabels.next
   }
   return element.form || element.closest('form') ? enterKeyLabels.go : enterKeyLabels.enter
 }

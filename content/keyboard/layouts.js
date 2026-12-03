@@ -65,7 +65,8 @@ export const languageLayouts = {
     label: 'Português',
     rows: QWERTY,
     accents: { a: 'ãáàâäåæāª', c: 'çćč', e: 'éêèëēėę', i: 'íìîïīį', n: 'ñ', o: 'õóôòöœøōº', u: 'úüùûū' },
-    currency: '€'
+    // Brazilian real; € is the hint on d and on the =\< layer
+    currency: 'R$'
   },
   dutch: {
     label: 'Nederlands',
@@ -183,7 +184,7 @@ export function buildLayout(name, context = 'text', switchKey = false) {
       hints[key] = HINTS[r][i]
     }
   }))
-  // The third key of row 2 has the currency, € for currencies with more than one letter (kr, zł)
+  // The third key of row 2 has the currency, € for currencies with more than one character (kr, zł, R$)
   hints[rows[1][2]] = [...currency].length === 1 ? currency : '€'
   if (context === 'text') {
     hints[','] = '!'
