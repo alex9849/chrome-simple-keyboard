@@ -12,11 +12,11 @@
     "dev-f": "extension dev --browser=firefox",
     "dev-c": "extension dev --browser=chrome",
     "start": "extension start --polyfill",
-    "build": "extension build --polyfill"
+    "build": "extension build --polyfill",
+    "test": "node --no-warnings --test test/"
   },
   "dependencies": {
-    "simple-keyboard": "^3.8.211",
-    "simple-keyboard-layouts": "^3.4.289"
+    "simple-keyboard": "^3.8.211"
   },
   "devDependencies": {
     "extension": "^2.0.0-rc.23"

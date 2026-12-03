@@ -3,101 +3,9 @@
 import Keyboard from 'simple-keyboard';
 import keyboardStyles from './keyboardStyles';
 import {isVisible, triggerFormSubmit, dispatchKeyEvent, setNativeValue, getComposedParent} from './utils'
-import arabic from "simple-keyboard-layouts/build/layouts/arabic";
-import assamese from "simple-keyboard-layouts/build/layouts/assamese";
-import armenianEastern from "simple-keyboard-layouts/build/layouts/armenianEastern";
-import armenianWestern from "simple-keyboard-layouts/build/layouts/armenianWestern";
-import balochi from "simple-keyboard-layouts/build/layouts/balochi";
-import belarusian from "simple-keyboard-layouts/build/layouts/belarusian";
-import bengali from "simple-keyboard-layouts/build/layouts/bengali";
-import brazilian from "simple-keyboard-layouts/build/layouts/brazilian";
-import burmese from "simple-keyboard-layouts/build/layouts/burmese";
-import chinese from "simple-keyboard-layouts/build/layouts/chinese";
-import czech from "simple-keyboard-layouts/build/layouts/czech";
-import english from "simple-keyboard-layouts/build/layouts/english";
-import farsi from "simple-keyboard-layouts/build/layouts/farsi";
-import french from "simple-keyboard-layouts/build/layouts/french";
-import georgian from "simple-keyboard-layouts/build/layouts/georgian";
-import german from "simple-keyboard-layouts/build/layouts/german";
-import gilaki from "simple-keyboard-layouts/build/layouts/gilaki";
-import greek from "simple-keyboard-layouts/build/layouts/greek";
-import hebrew from "simple-keyboard-layouts/build/layouts/hebrew";
-import hindi from "simple-keyboard-layouts/build/layouts/hindi";
-import hungarian from "simple-keyboard-layouts/build/layouts/hungarian";
-import italian from "simple-keyboard-layouts/build/layouts/italian";
-import japanese from "simple-keyboard-layouts/build/layouts/japanese";
-import kannada from "simple-keyboard-layouts/build/layouts/kannada";
-import korean from "simple-keyboard-layouts/build/layouts/korean";
-import kurdish from "simple-keyboard-layouts/build/layouts/kurdish";
-import macedonian from "simple-keyboard-layouts/build/layouts/macedonian";
-import malayalam from "simple-keyboard-layouts/build/layouts/malayalam";
-import nigerian from "simple-keyboard-layouts/build/layouts/nigerian";
-import nko from "simple-keyboard-layouts/build/layouts/nko";
-import norwegian from "simple-keyboard-layouts/build/layouts/norwegian";
-import odia from "simple-keyboard-layouts/build/layouts/odia";
-import polish from "simple-keyboard-layouts/build/layouts/polish";
-import punjabi from "simple-keyboard-layouts/build/layouts/punjabi";
-import russian from "simple-keyboard-layouts/build/layouts/russian";
-import russianOld from "simple-keyboard-layouts/build/layouts/russianOld";
-import sindhi from "simple-keyboard-layouts/build/layouts/sindhi";
-import spanish from "simple-keyboard-layouts/build/layouts/spanish";
-import swedish from "simple-keyboard-layouts/build/layouts/swedish";
-import telugu from "simple-keyboard-layouts/build/layouts/telugu";
-import thai from "simple-keyboard-layouts/build/layouts/thai";
-import turkish from "simple-keyboard-layouts/build/layouts/turkish";
-import ukrainian from "simple-keyboard-layouts/build/layouts/ukrainian";
-import urdu from "simple-keyboard-layouts/build/layouts/urdu";
-import urduStandard from "simple-keyboard-layouts/build/layouts/urduStandard";
-import uyghur from "simple-keyboard-layouts/build/layouts/uyghur";
+import {languageLayouts, resolveLanguage, buildLayout} from './layouts'
 
-export const languageLayouts = {
-  arabic,
-  assamese,
-  armenianEastern,
-  armenianWestern,
-  balochi,
-  belarusian,
-  bengali,
-  brazilian,
-  burmese,
-  chinese,
-  czech,
-  english,
-  farsi,
-  french,
-  georgian,
-  german,
-  gilaki,
-  greek,
-  hebrew,
-  hindi,
-  hungarian,
-  italian,
-  japanese,
-  kannada,
-  korean,
-  kurdish,
-  macedonian,
-  malayalam,
-  nigerian,
-  nko,
-  norwegian,
-  odia,
-  polish,
-  punjabi,
-  russian,
-  russianOld,
-  sindhi,
-  spanish,
-  swedish,
-  telugu,
-  thai,
-  turkish,
-  ukrainian,
-  urdu,
-  urduStandard,
-  uyghur
-}
+export {languageLayouts, resolveLanguage}
 
 const numericLayouts = {
   decimal: { default: ["1 2 3 {bksp}", "4 5 6 {enter}", "7 8 9 .", "{tab} 0 - {downkeyboard}"] },
@@ -111,15 +19,26 @@ const ignoredInputTypes = ['range', 'date', 'time', 'datetime-local', 'month', '
 // Space between the focused field and the top of the keyboard
 const visibleMargin = 16
 const enterKeyLabels = { enter: "↵", done: "✓", go: "→", next: "⇥", previous: "⇤", search: "→", send: "➤" }
+const hideIcon = '<svg class="vk-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M20 3H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-9 3h2v2h-2V6zm0 3h2v2h-2V9zM8 6h2v2H8V6zm0 3h2v2H8V9zM5 6h2v2H5V6zm0 3h2v2H5V9zm11 4H8v-1h8v1zm0-2h-2V9h2v2zm0-3h-2V6h2v2zm3 3h-2V9h2v2zm0-3h-2V6h2v2zM12 23l4-4H8l4 4z"/></svg>'
 const keyDisplay = {
   "{tab}": "↹",
   "{bksp}": "⌫",
-  "{downkeyboard}": "▼",
+  "{downkeyboard}": hideIcon,
   "{space}": " ",
-  "{lock}": "⇪",
   "{shift}": "⇧",
-  "{enter}": enterKeyLabels.enter
+  "{numbers}": "?123",
+  "{symbols2}": "=\\&lt;",
+  "{indent}": ""
 }
+const keyThemes = [
+  { class: 'vk-fn', buttons: '{bksp} {enter} {shift} {numbers} {symbols2} {abc} {lang} {downkeyboard} {tab}' },
+  { class: 'vk-enter', buttons: '{enter}' },
+  { class: 'vk-spacer', buttons: '{indent}' }
+]
+const longPressDelay = 350
+const doubleTapDelay = 350
+const repeatDelay = 500
+const repeatInterval = 60
 
 let keyboard;
 // <virtual-keyboard> host, its shadow root holds the keyboard, the toggler and their styles
@@ -131,9 +50,23 @@ let inputElement;
 let numericMode = null
 let keyboardHideTask = null;
 let focusTask = null;
-let languageLayout = createKeyboardLayout(english);
-let shiftPressed = false;
-let lockPressed = false;
+let languageName = 'english';
+// Layers of the current language and field, see buildLayout()
+let layout = null;
+// 'letters', 'symbols' or 'symbols2'
+let layer = 'letters';
+// 'off', 'once' (the next letter) or 'lock'
+let shift = 'off';
+let lastShiftTap = 0;
+// 'text', 'email', 'url' or 'password'
+let fieldContext = 'text';
+// A non-Latin language shows the English letters
+let latinLetters = false;
+// Key with long-press options that is held down: it is typed on release
+let pendingKey = null;
+// Accent popup of the pending key
+let popup = null;
+let repeatTask = null;
 let enableKeyboard = true;
 let listenersRegistered = false;
 let keyboardResizeObserver = null;
@@ -146,6 +79,12 @@ const savedStyles = new Map()
 
 const windowEventTypes = ['input', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'selectstart', 'click']
 const windowEventHandlers = new Map()
+// The finger is often released over the popup and not over the key, so these listen on the window
+const pointerHandlers = {
+  pointerup: event => finishPress(event, true),
+  pointercancel: event => finishPress(event, false),
+  pointermove: event => onPointerMove(event)
+}
 
 const focusChangeHandler = () => {
   scheduleAutoToggle();
@@ -163,40 +102,14 @@ const bodyKeyUpHandler = event => {
   onPhysicalKeyUp(event);
 }
 
-function appendDownKeyboardKey(rows = []) {
-  if (!rows.length) {
-    return rows
-  }
-
-  const normalizedRows = [...rows]
-  const lastRowIndex = normalizedRows.length - 1
-  if (!normalizedRows[lastRowIndex].includes("{downkeyboard}")) {
-    normalizedRows[lastRowIndex] += " {downkeyboard}"
-  }
-  return normalizedRows
-}
-
-function createKeyboardLayout(layout) {
-  const resolvedLayout = typeof layout === "string" ? languageLayouts[layout] : layout
-  const fallbackLayout = resolvedLayout || english
-
-  return {
-    ...fallbackLayout,
-    layout: {
-      ...fallbackLayout.layout,
-      default: appendDownKeyboardKey(fallbackLayout.layout?.default),
-      shift: appendDownKeyboardKey(fallbackLayout.layout?.shift)
-    }
-  }
-}
-
-export function setLanguageLayout(layout) {
-  languageLayout = createKeyboardLayout(layout)
+export function setLanguageLayout(name) {
+  languageName = resolveLanguage(name)
+  latinLetters = false
   updateLayout()
 }
 
 export function getLanguageLayout() {
-  return languageLayout
+  return languageName
 }
 
 export function setEnableKeyboard(value) {
@@ -246,6 +159,9 @@ function destroyKeyboard() {
         window.removeEventListener(type, handler, true)
       }
     })
+    for (const [type, handler] of Object.entries(pointerHandlers)) {
+      window.removeEventListener(type, handler, true)
+    }
     listenersRegistered = false
   }
 
@@ -264,11 +180,11 @@ function destroyKeyboard() {
     keyboardHideTask = null
   }
   restoreKeyboardSpace()
+  cancelPress()
 
   inputElement = null
   numericMode = null
-  shiftPressed = false
-  lockPressed = false
+  layout = null
 
   removeExistingKeyboardDom()
 }
@@ -290,10 +206,6 @@ function createShadowRoot(host) {
 
 export function setupKeyboard() {
   destroyKeyboard()
-
-  if (!languageLayout) {
-    languageLayout = createKeyboardLayout(english)
-  }
 
   // A custom element with a shadow root keeps page styles out of the keyboard and the keyboard styles out of the page
   keyboardHost = document.createElement('virtual-keyboard')
@@ -333,16 +245,21 @@ export function setupKeyboard() {
     windowEventHandlers.set(type, handler)
     window.addEventListener(type, handler, true);
   });
+  for (const [type, handler] of Object.entries(pointerHandlers)) {
+    window.addEventListener(type, handler, true)
+  }
   listenersRegistered = true
 
   keyboard = new Keyboard(keyboardWrapper, {
-    onKeyPress: button => onKeyPress(button),
+    onKeyPress: (button, event) => onKeyPress(button, event),
     onKeyReleased: button => onKeyRelease(button),
-    ...languageLayout,
-    display: keyDisplay,
+    layout: { default: [] },
+    // Holding a key types it once: ⌫ repeats on its own, other keys have long-press options
+    disableButtonHold: true,
     physicalKeyboardHighlight: true,
     physicalKeyboardHighlightBgColor: "#b6b6b6"
   });
+  updateLayout()
   if (typeof ResizeObserver === 'function') {
     keyboardResizeObserver = new ResizeObserver(() => onKeyboardResize())
     keyboardResizeObserver.observe(keyboardElement)
@@ -394,8 +311,11 @@ function onPhysicalKeyUp(event) {
   if(!event.isTrusted) {
     return event
   }
-  if(!numericMode && event.key === 'Shift') {
-    setShiftPress(false)
+  // The physical Shift key shows the capitals while it is held
+  if (!numericMode && event.key === 'Shift' && shift === 'once') {
+    shift = 'off'
+    autoCapitalize()
+    render()
   }
   return event
 }
@@ -410,8 +330,9 @@ function onPhysicalKeyDown(event) {
     return event
   }
 
-  if(!numericMode && event.key === 'Shift') {
-    setShiftPress(true)
+  if (!numericMode && event.key === 'Shift' && shift === 'off') {
+    shift = 'once'
+    render()
   }
   return event
 }
@@ -497,14 +418,15 @@ function deleteText(forward = false) {
 // Fires keydown (and keypress for characters and Enter), runs the action unless a listener prevented it, then keyup
 function pressKey(key, action) {
   const target = inputElement
-  let proceed = dispatchKeyEvent(target, 'keydown', key, shiftPressed)
+  const shiftKey = shift !== 'off'
+  let proceed = dispatchKeyEvent(target, 'keydown', key, shiftKey)
   if (proceed && (key.length === 1 || key === 'Enter')) {
-    proceed = dispatchKeyEvent(target, 'keypress', key, shiftPressed)
+    proceed = dispatchKeyEvent(target, 'keypress', key, shiftKey)
   }
   if (proceed && target === inputElement) {
     action()
   }
-  dispatchKeyEvent(target, 'keyup', key, shiftPressed)
+  dispatchKeyEvent(target, 'keyup', key, shiftKey)
 }
 
 function typeText(text) {
@@ -515,7 +437,7 @@ function typeText(text) {
   }
 }
 
-function onKeyPress(button) {
+function onKeyPress(button, event) {
   if (!inputElement || !button) {
     return;
   }
@@ -526,6 +448,8 @@ function onKeyPress(button) {
     onFocusOut()
     return;
   }
+  // A key pressed while another one is still held: the held one comes first
+  finishPress(null, true)
 
   if (numericMode === 'decimal') {
     const value = String(inputElement.value ?? '')
@@ -540,39 +464,192 @@ function onKeyPress(button) {
     }
   }
 
+  if (!numericMode && layer === 'letters' && layout.longPress[button]) {
+    // Typed on release, unless the long-press opens the popup first
+    pendingKey = {
+      button,
+      pointerId: event?.pointerId,
+      x: event?.clientX,
+      element: event?.target?.closest?.('.hg-button'),
+      task: setTimeout(onLongPress, longPressDelay)
+    }
+    return;
+  }
+
   switch (button) {
     case "{shift}":
-      setShiftPress(!shiftPressed);
+      onShiftTap()
       break
-    case "{lock}":
-      setLockPress(!lockPressed);
+    case "{numbers}":
+      setLayer('symbols')
+      break
+    case "{symbols2}":
+      setLayer('symbols2')
+      break
+    case "{abc}":
+      setLayer('letters')
+      break
+    case "{lang}":
+      latinLetters = !latinLetters
+      updateLayout()
       break
     case "{enter}":
       handleEnter()
+      afterEdit()
       break
     case "{bksp}":
-      pressKey('Backspace', () => deleteText())
-      break
-    case "{delete}":
-      pressKey('Delete', () => deleteText(true))
+      backspace()
+      repeatTask = setTimeout(function repeat() {
+        backspace()
+        repeatTask = setTimeout(repeat, repeatInterval)
+      }, repeatDelay)
       break
     case "{tab}":
-      handleTab(!shiftPressed)
+      handleTab(shift === 'off')
       break
     case "{space}":
-      typeText(" ")
+      typeKey(" ")
+      // Back to the letters after a space, as on tablet keyboards
+      if (layer !== 'letters') {
+        setLayer('letters')
+      }
       break
     default:
       // Ignore function keys that this keyboard doesn't know
       if (!/^\{.+\}$/.test(button)) {
-        typeText(button)
+        typeKey(button)
       }
       break
   }
+}
 
-  if (button !== "{shift}") {
-    setShiftPress(false)
+function typeKey(text) {
+  typeText(text)
+  if (shift === 'once') {
+    shift = 'off'
   }
+  afterEdit()
+}
+
+function backspace() {
+  pressKey('Backspace', () => deleteText())
+  afterEdit()
+}
+
+function afterEdit() {
+  if (!numericMode && inputElement) {
+    autoCapitalize()
+    render()
+  }
+}
+
+function onShiftTap() {
+  const now = Date.now()
+  // Two quick taps lock the capitals, whatever the first one did; a single tap toggles one capital
+  if (shift !== 'lock' && now - lastShiftTap < doubleTapDelay) {
+    shift = 'lock'
+  } else {
+    shift = shift === 'off' ? 'once' : 'off'
+  }
+  lastShiftTap = shift === 'lock' ? 0 : now
+  render()
+}
+
+function setLayer(name) {
+  layer = name
+  autoCapitalize()
+  render()
+}
+
+function onLongPress() {
+  const pending = pendingKey
+  pending.task = null
+  const options = layout.longPress[pending.button]
+  const element = pending.element?.isConnected ? pending.element
+    : keyboardElement.querySelector(`[data-skbtn="${CSS.escape(pending.button)}"]`)
+  // The first accent is preselected, a key with only a hint offers just that
+  openPopup(element, options, options.length > 1 ? 1 : 0)
+}
+
+function openPopup(keyElement, options, index) {
+  const element = document.createElement('div')
+  element.className = 'vk-popup'
+  for (const option of options) {
+    const item = document.createElement('div')
+    item.className = 'vk-popup-item'
+    item.textContent = option
+    element.append(item)
+  }
+  keyboardElement.append(element)
+  popup = { element, options, index: 0, moved: false }
+  selectPopupItem(index)
+
+  // The preselected option sits above the key, the popup stays inside the keyboard
+  const key = keyElement.getBoundingClientRect()
+  const board = keyboardElement.getBoundingClientRect()
+  const selected = element.children[index]
+  let left = key.left + key.width / 2 - board.left - (selected.offsetLeft + selected.offsetWidth / 2)
+  left = Math.max(4, Math.min(left, board.width - element.offsetWidth - 4))
+  element.style.left = left + 'px'
+  element.style.top = (key.top - board.top - element.offsetHeight - 4) + 'px'
+}
+
+function selectPopupItem(index) {
+  popup.index = index
+  Array.from(popup.element.children).forEach((item, i) => item.classList.toggle('vk-selected', i === index))
+}
+
+function closePopup() {
+  popup?.element.remove()
+  popup = null
+}
+
+// Sliding the finger selects the option closest to it
+function onPointerMove(event) {
+  if (!popup || (pendingKey.pointerId !== undefined && event.pointerId !== pendingKey.pointerId)) {
+    return
+  }
+  if (!popup.moved && Math.abs(event.clientX - pendingKey.x) < 8) {
+    return
+  }
+  popup.moved = true
+  let best = popup.index
+  let bestDistance = Infinity
+  Array.from(popup.element.children).forEach((item, i) => {
+    const r = item.getBoundingClientRect()
+    const dx = Math.max(r.left - event.clientX, 0, event.clientX - r.right)
+    const dy = Math.max(r.top - event.clientY, 0, event.clientY - r.bottom)
+    if (dx * dx + dy * dy < bestDistance) {
+      bestDistance = dx * dx + dy * dy
+      best = i
+    }
+  })
+  selectPopupItem(best)
+}
+
+// Releasing a pointer types its pending key (or the selected option) and stops the ⌫ repeat.
+// Called without an event when another key is pressed.
+function finishPress(event, commit) {
+  if (event && pendingKey?.pointerId !== undefined && event.pointerId !== pendingKey.pointerId) {
+    return
+  }
+  clearTimeout(repeatTask)
+  repeatTask = null
+  const pending = pendingKey
+  if (!pending) {
+    return
+  }
+  pendingKey = null
+  clearTimeout(pending.task)
+  const text = popup ? popup.options[popup.index] : pending.button
+  closePopup()
+  if (commit && inputElement) {
+    typeKey(text)
+  }
+}
+
+function cancelPress() {
+  finishPress(null, false)
 }
 
 function isEditable(element) {
@@ -608,6 +685,9 @@ function onFocus(target) {
   onFocusOut()
   inputElement = target
   numericMode = getNumericMode(target)
+  fieldContext = getFieldContext(target)
+  // E-mail addresses and URLs are typed in Latin letters
+  latinLetters = languageLayouts[languageName].latin === false && ['email', 'url'].includes(fieldContext)
   domObserver?.observe(document.body, { childList: true, subtree: true })
   updateLayout();
 
@@ -711,6 +791,11 @@ function toggleKeyboard() {
 
 function handleEnter() {
   const element = inputElement
+  const hint = (element.getAttribute('enterkeyhint') || '').toLowerCase()
+  if (hint === 'next' || hint === 'previous') {
+    handleTab(hint === 'next')
+    return
+  }
   pressKey('Enter', () => {
     if (element.isContentEditable) {
       if (!execEdit('insertLineBreak')) {
@@ -756,6 +841,7 @@ function onFocusOut() {
     element.blur()
   }
   numericMode = null
+  cancelPress()
   domObserver?.disconnect()
   hideKeyboard()
   hideKeyboardToggler()
@@ -894,46 +980,96 @@ function hideKeyboard() {
   })
 }
 
-function setLockPress(value) {
-  if(lockPressed === value) {
+// Typing starts with a capital at the start of the field and of a sentence, except where words aren't sentences
+function autoCapitalize() {
+  if (shift === 'lock' || layer !== 'letters' || !inputElement) {
     return
   }
-  lockPressed = value
-  updateShiftLayout()
-}
-
-function setShiftPress(value) {
-  if(shiftPressed === value) {
+  const attribute = (inputElement.getAttribute('autocapitalize') || '').toLowerCase()
+  if (fieldContext !== 'text' || attribute === 'off' || attribute === 'none') {
+    shift = 'off'
     return
   }
-  shiftPressed = value
-  updateShiftLayout()
+  const before = getTextBeforeCaret(inputElement)
+  shift = /(^|\n)\s*$|[.!?¿¡]\s+$/.test(before) ? 'once' : 'off'
 }
 
-function isShiftLayoutActive() {
-  return (shiftPressed || lockPressed) && !(shiftPressed && lockPressed)
+function getTextBeforeCaret(element) {
+  if (isTextControl(element)) {
+    const value = String(element.value)
+    return value.substring(0, element.selectionStart ?? value.length)
+  }
+  try {
+    const selection = element.getRootNode().getSelection?.() || window.getSelection()
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    range.setEnd(selection.anchorNode, selection.anchorOffset)
+    return range.toString()
+  } catch (e) {
+    return ''
+  }
 }
 
+function getFieldContext(element) {
+  const inputMode = (element.getAttribute('inputmode') || '').toLowerCase()
+  for (const context of ['email', 'url', 'password']) {
+    if (element.type === context || inputMode === context) {
+      return context
+    }
+  }
+  return 'text'
+}
+
+// Builds the layers for the current language and field
 export function updateLayout() {
-  if(!keyboard) {
+  if (!keyboard) {
     return
   }
+  cancelPress()
   keyboardElement.classList.toggle('vk-numeric', !!numericMode)
-  keyboard.setOptions({ display: { ...keyDisplay, "{enter}": getEnterLabel(inputElement) } })
-  if(numericMode) {
+  const switchKey = languageLayouts[languageName].latin === false
+  layout = buildLayout(latinLetters ? 'english' : languageName, fieldContext === 'password' ? 'text' : fieldContext, switchKey)
+  layer = 'letters'
+  shift = 'off'
+  autoCapitalize()
+  render()
+}
+
+function render() {
+  if (!keyboard || !layout) {
+    return
+  }
+  if (numericMode) {
     keyboard.setOptions({
       layout: numericLayouts[numericMode],
-      layoutName: "default"
+      layoutName: 'default',
+      display: { ...keyDisplay, "{enter}": getEnterLabel(inputElement) },
+      buttonAttributes: [],
+      buttonTheme: keyThemes
     })
-    keyboard.removeButtonTheme("{downkeyboard}", "hg-downkeyboard-standard")
-  } else {
-    keyboard.setOptions({
-      ...languageLayout,
-      layoutName: "default"
-    })
-    keyboard.addButtonTheme("{downkeyboard}", "hg-downkeyboard-standard")
-    updateShiftLayout()
+    return
   }
+  const letters = layer === 'letters'
+  const widths = letters ? layout.widths : layout.symbolWidths
+  const nativeLabel = languageLayouts[languageName].abc || 'ABC'
+  keyboard.setOptions({
+    layout: layout.layout,
+    layoutName: letters ? (shift === 'off' ? 'default' : 'shift') : layer,
+    display: {
+      ...keyDisplay,
+      ...(letters ? layout.display : {}),
+      "{enter}": getEnterLabel(inputElement),
+      "{abc}": latinLetters ? 'ABC' : nativeLabel,
+      // The key shows the letters it switches to
+      "{lang}": latinLetters ? nativeLabel : 'ABC'
+    },
+    buttonAttributes: Object.entries(widths).filter(([, width]) => width > 0)
+      .map(([buttons, width]) => ({ attribute: 'style', value: `flex-grow: ${width}`, buttons })),
+    buttonTheme: [
+      ...keyThemes,
+      ...(shift === 'off' ? [] : [{ class: shift === 'lock' ? 'vk-shift-lock' : 'vk-shift-once', buttons: '{shift}' }])
+    ]
+  })
 }
 
 // enterkeyhint wins, otherwise a newline in multi-line fields, "go" in forms (Enter submits them) and a plain Enter
@@ -946,20 +1082,4 @@ function getEnterLabel(element) {
     return enterKeyLabels.enter
   }
   return element.form || element.closest('form') ? enterKeyLabels.go : enterKeyLabels.enter
-}
-
-function updateShiftLayout() {
-  keyboard.setOptions({
-    layoutName: isShiftLayoutActive() ? "shift" : "default"
-  });
-  if (lockPressed) {
-    keyboard.addButtonTheme("{lock}", "vk-button-pressed")
-  } else {
-    keyboard.removeButtonTheme("{lock}", "vk-button-pressed")
-  }
-  if (shiftPressed) {
-    keyboard.addButtonTheme("{shift}", "vk-button-pressed")
-  } else {
-    keyboard.removeButtonTheme("{shift}", "vk-button-pressed")
-  }
 }

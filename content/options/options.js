@@ -1,52 +1,4 @@
-const languages = [
-    { value: "arabic", label: "Arabic" },
-    { value: "assamese", label: "Assamese" },
-    { value: "armenianEastern", label: "Armenian Eastern" },
-    { value: "armenianWestern", label: "Armenian Western" },
-    { value: "balochi", label: "Balochi" },
-    { value: "belarusian", label: "Belarusian" },
-    { value: "bengali", label: "Bengali" },
-    { value: "brazilian", label: "Brazilian" },
-    { value: "burmese", label: "Burmese" },
-    { value: "chinese", label: "Chinese" },
-    { value: "czech", label: "Czech" },
-    { value: "english", label: "English" },
-    { value: "farsi", label: "Farsi" },
-    { value: "french", label: "French" },
-    { value: "georgian", label: "Georgian" },
-    { value: "german", label: "German" },
-    { value: "gilaki", label: "Gilaki" },
-    { value: "greek", label: "Greek" },
-    { value: "hebrew", label: "Hebrew" },
-    { value: "hindi", label: "Hindi" },
-    { value: "hungarian", label: "Hungarian" },
-    { value: "italian", label: "Italian" },
-    { value: "japanese", label: "Japanese" },
-    { value: "kannada", label: "Kannada" },
-    { value: "korean", label: "Korean" },
-    { value: "kurdish", label: "Kurdish" },
-    { value: "macedonian", label: "Macedonian" },
-    { value: "malayalam", label: "Malayalam" },
-    { value: "nigerian", label: "Nigerian" },
-    { value: "nko", label: "Nko" },
-    { value: "norwegian", label: "Norwegian" },
-    { value: "odia", label: "Odia" },
-    { value: "polish", label: "Polish" },
-    { value: "punjabi", label: "Punjabi" },
-    { value: "russian", label: "Russian" },
-    { value: "russianOld", label: "Russian Old" },
-    { value: "sindhi", label: "Sindhi" },
-    { value: "spanish", label: "Spanish" },
-    { value: "swedish", label: "Swedish" },
-    { value: "telugu", label: "Telugu" },
-    { value: "thai", label: "Thai" },
-    { value: "turkish", label: "Turkish" },
-    { value: "ukrainian", label: "Ukrainian" },
-    { value: "urdu", label: "Urdu" },
-    { value: "urduStandard", label: "Urdu Standard" },
-    { value: "uyghur", label: "Uyghur" }
-];
-
+import {languageLayouts, resolveLanguage} from '../keyboard/layouts'
 
 // Saves options to chrome.storage
 function save_options() {
@@ -67,18 +19,18 @@ function save_options() {
 // stored in chrome.storage.
 function restore_options() {
     const languageNode = document.getElementById('keyboard-layout')
-    for(const language of languages) {
+    for(const [value, layout] of Object.entries(languageLayouts)) {
         const option = document.createElement("option");
-        option.value = language.value
-        option.text = language.label
+        option.value = value
+        option.text = layout.label
         languageNode.appendChild(option)
     }
 
-    // Use default value color = 'red' and likesColor = true.
     chrome.storage.sync.get({
         language: 'english',
     }).then(items => {
-        languageNode.value = items.language;
+        // Layouts that are gone fall back to English
+        languageNode.value = resolveLanguage(items.language);
     });
 }
 document.addEventListener('DOMContentLoaded', restore_options);

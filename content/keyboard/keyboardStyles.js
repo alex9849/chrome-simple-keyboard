@@ -6,13 +6,13 @@ export default `
 }
 
 .hg-theme-default {
-    background-color: #ececec;
+    background-color: transparent;
     border-radius: 5px;
     box-sizing: border-box;
     font-family: HelveticaNeue-Light, Helvetica Neue Light, Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif;
     overflow: hidden;
     padding: 5px;
-    touch-action: manipulation;
+    touch-action: none;
     -webkit-user-select: none;
     -moz-user-select: none;
     user-select: none;
@@ -29,10 +29,6 @@ export default `
     outline: 0
 }
 
-.hg-theme-default .hg-button {
-    display: inline-block;
-    flex-grow: 1
-}
 
 .hg-theme-default .hg-row {
     display: flex
@@ -55,142 +51,120 @@ export default `
 }
 
 .hg-theme-default .hg-button {
+    /* The width comes from flex-grow: characters 1, function keys their share of the row */
+    flex: 1 1 0;
+    min-width: 0;
+    position: relative;
     align-items: center;
     background: #fff;
-    border-bottom: 1px solid #b5b5b5;
-    border-radius: 5px;
-    box-shadow: 0 0 3px -1px rgba(0, 0, 0, .3);
+    border-bottom: 1px solid #aeb3b9;
+    border-radius: 6px;
     box-sizing: border-box;
     cursor: pointer;
     display: flex;
     height: var(--vk-key-height, 40px);
     justify-content: center;
     padding: 2px;
-    color: black;
-    font-size: calc(var(--vk-key-height, 40px) * 0.45);
-}
-
-.hg-theme-default .hg-button.hg-standardBtn {
-    width: 20px;
+    color: #202124;
+    font-size: calc(var(--vk-key-height, 40px) * 0.42);
 }
 
 .hg-theme-default .hg-button.hg-activeButton {
-    background: #efefef
+    background: #d2d5da
 }
 
-.hg-theme-default.hg-layout-numeric .hg-button {
-    align-items: center;
-    display: flex;
-    height: 60px;
-    justify-content: center;
-    width: 33.3%
+.hg-theme-default .hg-button.vk-fn {
+    background: #cdd1d6;
+    font-size: calc(var(--vk-key-height, 40px) * 0.36);
 }
 
-.hg-theme-default .hg-button.hg-button-numpadadd, .hg-theme-default .hg-button.hg-button-numpadenter {
-    height: 85px
+.hg-theme-default .hg-button.vk-fn.hg-activeButton {
+    background: #b9bec5;
 }
 
-.hg-downkeyboard-standard {
-    max-width: 100px;
+.hg-theme-default .hg-button.vk-enter {
+    background: #1a73e8;
+    color: #fff;
 }
 
-.hg-theme-default .hg-button.hg-button-numpad0 {
-    width: 105px
+.hg-theme-default .hg-button.vk-spacer {
+    visibility: hidden;
 }
 
-.hg-theme-default .hg-button.hg-button-com {
-    max-width: 85px
+/* One capital: white key with a blue arrow; caps lock: blue key with a bar under the arrow */
+.hg-theme-default .hg-button.vk-shift-once {
+    background: #fff;
+    color: #1a73e8;
 }
 
-.hg-theme-default .hg-button.hg-standardBtn.hg-button-at {
-    max-width: 45px
+.hg-theme-default .hg-button.vk-shift-lock {
+    background: #1a73e8;
+    color: #fff;
 }
 
-.hg-theme-default .hg-button.hg-selectedButton {
-    background: rgba(5, 25, 70, .53);
-    color: #fff
-}
-
-.hg-theme-default .hg-button.hg-standardBtn[data-skbtn=".com"] {
-    max-width: 82px
-}
-
-.hg-theme-default .hg-button.hg-standardBtn[data-skbtn="@"] {
-    max-width: 60px
-}
-
-.hg-candidate-box {
-    background: #ececec;
-    border-bottom: 2px solid #b5b5b5;
-    border-radius: 5px;
-    display: inline-flex;
-    margin-top: -10px;
+.hg-theme-default .hg-button.vk-shift-lock::after {
+    content: "";
     position: absolute;
-    transform: translateY(-100%);
-    -webkit-user-select: none;
-    -moz-user-select: none;
-    user-select: none
+    bottom: 6px;
+    left: 50%;
+    width: 18px;
+    margin-left: -9px;
+    height: 3px;
+    border-radius: 2px;
+    background: #fff;
 }
 
-ul.hg-candidate-box-list {
+.vk-hint {
+    position: absolute;
+    top: 2px;
+    right: 6px;
+    font-size: calc(var(--vk-key-height, 40px) * 0.24);
+    color: #70757a;
+    line-height: 1.2;
+}
+
+.vk-icon {
+    width: calc(var(--vk-key-height, 40px) * 0.6);
+    height: calc(var(--vk-key-height, 40px) * 0.6);
+}
+
+/* Long-press options above the key */
+.vk-popup {
+    position: absolute;
+    z-index: 2;
     display: flex;
-    flex: 1;
-    list-style: none;
-    margin: 0;
-    padding: 0
+    flex-wrap: wrap;
+    max-width: calc(100% - 8px);
+    box-sizing: border-box;
+    gap: 2px;
+    padding: 4px;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
 }
 
-li.hg-candidate-box-list-item {
+.vk-popup-item {
+    min-width: calc(var(--vk-key-height, 40px) * 0.85);
+    height: var(--vk-key-height, 40px);
+    display: flex;
     align-items: center;
-    display: flex;
-    height: 40px;
     justify-content: center;
-    width: 40px
+    font-size: calc(var(--vk-key-height, 40px) * 0.45);
+    border-radius: 6px;
+    color: #202124;
 }
 
-li.hg-candidate-box-list-item:hover {
-    background: rgba(0, 0, 0, .03);
-    cursor: pointer
-}
-
-li.hg-candidate-box-list-item:active {
-    background: rgba(0, 0, 0, .1)
-}
-
-.hg-candidate-box-prev:before {
-    content: "◄"
-}
-
-.hg-candidate-box-next:before {
-    content: "►"
-}
-
-.hg-candidate-box-next, .hg-candidate-box-prev {
-    align-items: center;
-    background: #d0d0d0;
-    color: #969696;
-    cursor: pointer;
-    display: flex;
-    padding: 0 10px
-}
-
-.hg-candidate-box-next {
-    border-bottom-right-radius: 5px;
-    border-top-right-radius: 5px
-}
-
-.hg-candidate-box-prev {
-    border-bottom-left-radius: 5px;
-    border-top-left-radius: 5px
-}
-
-.hg-candidate-box-btn-active {
-    color: #444
+.vk-popup-item.vk-selected {
+    background: #1a73e8;
+    color: #fff;
 }
 
 #virtual-keyboard {
-    /* Five rows of keys take up to ~38% of the screen height */
-    --vk-key-height: clamp(32px, calc((min(38vh, 340px) - 40px) / 5), 58px);
+    /* Four rows of keys take up to ~40% of the screen height */
+    --vk-key-height: clamp(40px, calc((min(40vh, 340px) - 36px) / 4), 64px);
+    direction: ltr;
+    font-family: HelveticaNeue-Light, Helvetica Neue Light, Helvetica Neue, Helvetica, Arial, Lucida Grande, sans-serif;
+    -webkit-tap-highlight-color: transparent;
     top: unset;
     bottom: 0;
     border-radius: 10px 10px 0 0;
@@ -200,10 +174,8 @@ li.hg-candidate-box-list-item:active {
     z-index: 20000;
     width: 100%;
     max-width: 1100px;
-    background: #e3e3e3;
-    background: linear-gradient(to right bottom,#eee,#ebebeb,#e8e8e8,#e6e6e6,#e3e3e3);
-    -webkit-box-shadow: inset 1px 1px 0 rgba(255,255,255,.25),0 0 20px -8px rgba(0,0,0,.15);
-    box-shadow: inset 1px 1px 0 rgba(255,255,255,.25),0 0 20px -8px rgba(0,0,0,.15);
+    background: #e8eaed;
+    box-shadow: 0 0 20px -8px rgba(0,0,0,.15);
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
     left: 0;
     right: 0;
@@ -230,6 +202,10 @@ li.hg-candidate-box-list-item:active {
 
     #virtual-keyboard .hg-theme-default .hg-row .hg-button:not(:last-child) {
         margin-right: 3px;
+    }
+
+    .vk-hint {
+        right: 3px;
     }
 }
 
@@ -270,10 +246,6 @@ li.hg-candidate-box-list-item:active {
     background-size: contain;
 
     transition: all 0.5s ease-in-out;
-}
-
-.vk-button-pressed {
-    background-color: #b1b1b1 !important;
 }
 
 #keyboard-toggler.hidden {
