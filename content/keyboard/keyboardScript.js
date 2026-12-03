@@ -2,7 +2,7 @@
 
 import Keyboard from 'simple-keyboard';
 import cssURL from './contentScript.css';
-import {triggerElementAction, isVisible, triggerFormSubmit, performNativeKeyPress, isChildElement} from './utils'
+import {isVisible, triggerFormSubmit, isChildElement, dispatchKeyEvent, setNativeValue} from './utils'
 import arabic from "simple-keyboard-layouts/build/layouts/arabic";
 import assamese from "simple-keyboard-layouts/build/layouts/assamese";
 import armenianEastern from "simple-keyboard-layouts/build/layouts/armenianEastern";
@@ -99,35 +99,46 @@ export const languageLayouts = {
   uyghur
 }
 
-const numericLayout = {
-  default: ["1 2 3 {bksp}", "4 5 6 {enter}", "7 8 9 .", "{tab} 0 - {downkeyboard}"],
+const numericLayouts = {
+  decimal: { default: ["1 2 3 {bksp}", "4 5 6 {enter}", "7 8 9 .", "{tab} 0 - {downkeyboard}"] },
+  tel: { default: ["1 2 3 {bksp}", "4 5 6 {enter}", "7 8 9 +", "{tab} 0 - {downkeyboard}"] },
+  numeric: { default: ["1 2 3 {bksp}", "4 5 6 {enter}", "7 8 9 -", "{tab} 0 {downkeyboard}"] }
 }
 
-const querySelector = 'input:not([readonly]), textarea:not([readonly])'
+// Input types that have their own picker or no text at all
+const ignoredInputTypes = ['range', 'date', 'time', 'datetime-local', 'month', 'week', 'color', 'file', 'checkbox',
+  'radio', 'submit', 'reset', 'button', 'image', 'hidden']
+// Space between the focused field and the top of the keyboard
+const visibleMargin = 16
+
 let keyboard;
 let keyboardElement;
 let keyboardTogglerElement;
 let inputElement;
-let inputElementNumeric = false
+// null, 'decimal', 'tel' or 'numeric'
+let numericMode = null
 let keyboardHideTask = null;
+let focusTask = null;
 let languageLayout = createKeyboardLayout(english);
 let shiftPressed = false;
 let lockPressed = false;
-let isMouseDown = false;
 let enableKeyboard = true;
-let autoToggleIntervalId = null;
 let listenersRegistered = false;
 let keyboardStyleElement;
+let keyboardResizeObserver = null;
+let keyboardHeight = 0;
+// Inline padding-bottom values that were there before the keyboard made room
+const savedPaddings = new Map()
 
 const windowEventTypes = ['input', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'selectstart', 'click']
 const windowEventHandlers = new Map()
 
-const bodyMouseDownHandler = () => {
-  isMouseDown = true;
+const focusChangeHandler = () => {
+  scheduleAutoToggle();
 }
 
-const bodyMouseUpHandler = () => {
-  onMouseUp();
+const windowResizeHandler = () => {
+  onKeyboardResize();
 }
 
 const bodyKeyDownHandler = event => {
@@ -147,12 +158,6 @@ function appendDownKeyboardKey(rows = []) {
   const lastRowIndex = normalizedRows.length - 1
   if (!normalizedRows[lastRowIndex].includes("{downkeyboard}")) {
     normalizedRows[lastRowIndex] += " {downkeyboard}"
-  }
-  if (normalizedRows[lastRowIndex].includes("@")) {
-    normalizedRows[lastRowIndex] = normalizedRows[lastRowIndex].replace("@ ", "")
-  }
-  if (normalizedRows[lastRowIndex].includes(".com")) {
-    normalizedRows[lastRowIndex] = normalizedRows[lastRowIndex].replace(".com ", "")
   }
   return normalizedRows
 }
@@ -210,16 +215,17 @@ function removeExistingKeyboardDom() {
 }
 
 function destroyKeyboard() {
-  if (autoToggleIntervalId !== null) {
-    clearInterval(autoToggleIntervalId)
-    autoToggleIntervalId = null
+  if (focusTask !== null) {
+    clearTimeout(focusTask)
+    focusTask = null
   }
 
-  if (listenersRegistered && document.body) {
-    document.body.removeEventListener('mousedown', bodyMouseDownHandler)
-    document.body.removeEventListener('mouseup', bodyMouseUpHandler)
-    document.body.removeEventListener('keydown', bodyKeyDownHandler)
-    document.body.removeEventListener('keyup', bodyKeyUpHandler)
+  if (listenersRegistered) {
+    document.removeEventListener('focusin', focusChangeHandler, true)
+    document.removeEventListener('focusout', focusChangeHandler, true)
+    window.removeEventListener('resize', windowResizeHandler)
+    document.body?.removeEventListener('keydown', bodyKeyDownHandler)
+    document.body?.removeEventListener('keyup', bodyKeyUpHandler)
     windowEventTypes.forEach(type => {
       const handler = windowEventHandlers.get(type)
       if (handler) {
@@ -228,6 +234,9 @@ function destroyKeyboard() {
     })
     listenersRegistered = false
   }
+
+  keyboardResizeObserver?.disconnect()
+  keyboardResizeObserver = null
 
   if (keyboard?.destroy) {
     keyboard.destroy()
@@ -238,12 +247,12 @@ function destroyKeyboard() {
     clearTimeout(keyboardHideTask)
     keyboardHideTask = null
   }
+  restoreKeyboardSpace()
 
   inputElement = null
-  inputElementNumeric = false
+  numericMode = null
   shiftPressed = false
   lockPressed = false
-  isMouseDown = false
 
   removeExistingKeyboardDom()
 
@@ -268,7 +277,8 @@ export function setupKeyboard() {
 
   keyboardElement = document.createElement('div')
   keyboardElement.id = "virtual-keyboard"
-  keyboardElement.style = "display: none"
+  keyboardElement.style.display = "none"
+  // Taps inside the keyboard must not take the focus away from the input
   keyboardElement.onmousedown = e => e.preventDefault()
   keyboardElement.ontouchstart = e => e.preventDefault()
   document.body.append(keyboardElement)
@@ -283,8 +293,9 @@ export function setupKeyboard() {
   keyboardTogglerElement.ontouchstart = e => e.preventDefault()
   keyboardTogglerElement.onclick = e => toggleKeyboard();
   document.body.append(keyboardTogglerElement);
-  document.body.addEventListener('mousedown', bodyMouseDownHandler);
-  document.body.addEventListener('mouseup', bodyMouseUpHandler);
+  document.addEventListener('focusin', focusChangeHandler, true);
+  document.addEventListener('focusout', focusChangeHandler, true);
+  window.addEventListener('resize', windowResizeHandler);
   document.body.addEventListener('keydown', bodyKeyDownHandler);
   document.body.addEventListener('keyup', bodyKeyUpHandler);
 
@@ -306,7 +317,7 @@ export function setupKeyboard() {
     display: {
       "{tab}": "↹",
       "{bksp}": "⌫",
-      "{downkeyboard}": "\u25BC",
+      "{downkeyboard}": "▼",
       "{space}": " ",
       "{lock}": "⇪",
       "{shift}": "⇧",
@@ -315,10 +326,12 @@ export function setupKeyboard() {
     physicalKeyboardHighlight: true,
     physicalKeyboardHighlightBgColor: "#b6b6b6"
   });
-  autoToggleIntervalId = setInterval(() => {
-    autoToggleKeyboard();
-  }, 200);
+  if (typeof ResizeObserver === 'function') {
+    keyboardResizeObserver = new ResizeObserver(() => onKeyboardResize())
+    keyboardResizeObserver.observe(keyboardElement)
+  }
   hideKeyboard()
+  scheduleAutoToggle()
 }
 
 function isKeyboardShown() {
@@ -328,11 +341,30 @@ function isKeyboardShown() {
   return isVisible(keyboardElement)
 }
 
+// Focus changes are handled in the next tick, so moving from one field to another doesn't hide the keyboard in between
+function scheduleAutoToggle() {
+  if (focusTask !== null) {
+    clearTimeout(focusTask)
+  }
+  focusTask = setTimeout(() => {
+    focusTask = null
+    autoToggleKeyboard()
+  })
+}
+
+function onKeyboardResize() {
+  if (!isKeyboardShown()) {
+    return
+  }
+  updateKeyboardSpace()
+  ensureVisible(inputElement)
+}
+
 function onPhysicalKeyUp(event) {
   if(!event.isTrusted) {
     return event
   }
-  if(!inputElementNumeric && event.key === 'Shift') {
+  if(!numericMode && event.key === 'Shift') {
     setShiftPress(false)
   }
   return event
@@ -343,25 +375,13 @@ function onPhysicalKeyDown(event) {
     return event
   }
 
-  if(!inputElementNumeric && event.key === 'Shift') {
+  if (event.key === 'Escape' && inputElement && isKeyboardShown()) {
+    onFocusOut()
+    return event
+  }
+
+  if(!numericMode && event.key === 'Shift') {
     setShiftPress(true)
-  }
-
-  // Block physical inputs when editing a numeric field
-  if (['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', 'Backspace', 'Tab', 'Enter',
-    'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
-    return event
-  }
-  if (event.key === '.' && !inputElement.value.includes('.')) {
-    return event
-  }
-  if (event.key === '-' && inputElement.selectionStart === 0 && !inputElement.value.includes('-')) {
-    return event
-  }
-
-  if(isKeyboardShown() && inputElementNumeric) {
-    event.stopImmediatePropagation()
-    event.preventDefault();
   }
   return event
 }
@@ -374,51 +394,94 @@ function onKeyRelease(button) {
   }
 }
 
-function onMouseUp() {
-  isMouseDown = false;
-  if(inputElement) {
+function isTextControl(element) {
+  return element.tagName === 'INPUT' || element.tagName === 'TEXTAREA'
+}
+
+// execCommand edits like real typing: it respects the caret, the selection and maxlength, keeps the undo history
+// and fires beforeinput/input, so frameworks like React and Vue pick up the change.
+function execEdit(command, text) {
+  if (!inputElement || getActiveInputElement() !== inputElement) {
+    return false
+  }
+  try {
+    return document.execCommand(command, false, text)
+  } catch (e) {
+    return false
+  }
+}
+
+function getSelectionRange(element, value) {
+  // null for input types without a selection API (e.g. email, number)
+  const start = element.selectionStart ?? value.length
+  const end = element.selectionEnd ?? value.length
+  return [start, end]
+}
+
+function setCaret(element, pos) {
+  try {
+    element.setSelectionRange(pos, pos)
+  } catch (e) {
+    // input type without a selection API
+  }
+}
+
+function insertText(text) {
+  if (execEdit('insertText', text) || !isTextControl(inputElement)) {
     return
   }
-  hideKeyboard()
-  hideKeyboardToggler();
+  // Fallback for browsers without execCommand support
+  const value = String(inputElement.value)
+  const [start, end] = getSelectionRange(inputElement, value)
+  if (inputElement.maxLength >= 0) {
+    text = text.substring(0, Math.max(0, inputElement.maxLength - (value.length - (end - start))))
+  }
+  if (!text) {
+    return
+  }
+  setNativeValue(inputElement, value.substring(0, start) + text + value.substring(end))
+  setCaret(inputElement, start + text.length)
 }
 
-function handleBackSpace() {
-  let pos = inputElement.selectionStart;
-  let posEnd = inputElement.selectionEnd;
-  if (pos === null) {
-    inputElement.value = String(inputElement.value).substring(0, inputElement.value.length-1);
-    performNativeKeyPress(inputElement, 8);
-    return;
+function deleteText(forward = false) {
+  if (execEdit(forward ? 'forwardDelete' : 'delete') || !isTextControl(inputElement)) {
+    return
   }
-
-  if (posEnd === 0) {
-    performNativeKeyPress(inputElement, 8);
-    return;
-  }
-  if (posEnd === pos) {
-    pos = pos - 1;
-  }
-  inputElement.value = String(inputElement.value).substring(0, pos) + String(inputElement.value).substring(posEnd);
-  inputElement.selectionStart = pos;
-  inputElement.selectionEnd = pos;
-  performNativeKeyPress(inputElement, 8);
-}
-
-function handleAddCharacters(chars) {
-  let pos = inputElement.selectionStart;
-  let posEnd = inputElement.selectionEnd;
-  for(let char of chars) {
-    if (pos === null) {
-      inputElement.value = inputElement.value + char;
+  // Fallback for browsers without execCommand support
+  const value = String(inputElement.value)
+  let [start, end] = getSelectionRange(inputElement, value)
+  if (start === end) {
+    if (forward) {
+      end = Math.min(value.length, end + 1)
     } else {
-      inputElement.value = inputElement.value.substring(0, pos) + char + inputElement.value.substring(posEnd);
-      inputElement.selectionStart = pos + 1;
-      inputElement.selectionEnd = pos + 1;
-      pos = inputElement.selectionStart;
-      posEnd = inputElement.selectionEnd;
+      start = Math.max(0, start - 1)
     }
-    performNativeKeyPress(inputElement, String(char).charCodeAt(0))
+  }
+  if (start === end) {
+    return
+  }
+  setNativeValue(inputElement, value.substring(0, start) + value.substring(end))
+  setCaret(inputElement, start)
+}
+
+// Fires keydown (and keypress for characters and Enter), runs the action unless a listener prevented it, then keyup
+function pressKey(key, action) {
+  const target = inputElement
+  let proceed = dispatchKeyEvent(target, 'keydown', key, shiftPressed)
+  if (proceed && (key.length === 1 || key === 'Enter')) {
+    proceed = dispatchKeyEvent(target, 'keypress', key, shiftPressed)
+  }
+  if (proceed && target === inputElement) {
+    action()
+  }
+  dispatchKeyEvent(target, 'keyup', key, shiftPressed)
+}
+
+function typeText(text) {
+  if (text.length === 1) {
+    pressKey(text, () => insertText(text))
+  } else {
+    insertText(text)
   }
 }
 
@@ -429,18 +492,20 @@ function onKeyPress(button) {
   if (button === '{downkeyboard}') {
     return;
   }
+  if (!inputElement.isConnected) {
+    onFocusOut()
+    return;
+  }
 
-  if (inputElementNumeric) {
-    if(![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, '-', '{bksp}', ',', '.', '{tab}', '{enter}'].some(x => String(x) === button)) {
-      return
-    }
+  if (numericMode === 'decimal') {
+    const value = String(inputElement.value ?? '')
     if(button === ',') {
       button = '.'
     }
-    if (button === '.' && inputElement.value.includes('.')) {
+    if (button === '.' && value.includes('.')) {
       return;
     }
-    if (button === '-' && (inputElement.selectionStart !== 0 || inputElement.value.includes('-'))) {
+    if (button === '-' && (value.includes('-') || (inputElement.selectionStart ?? value.length) !== 0)) {
       return;
     }
   }
@@ -456,21 +521,52 @@ function onKeyPress(button) {
       handleEnter()
       break
     case "{bksp}":
-      handleBackSpace()
+      pressKey('Backspace', () => deleteText())
+      break
+    case "{delete}":
+      pressKey('Delete', () => deleteText(true))
       break
     case "{tab}":
       handleTab(!shiftPressed)
       break
     case "{space}":
-      button = " "
+      typeText(" ")
+      break
     default:
-      handleAddCharacters(button)
+      // Ignore function keys that this keyboard doesn't know
+      if (!/^\{.+\}$/.test(button)) {
+        typeText(button)
+      }
       break
   }
 
   if (button !== "{shift}") {
     setShiftPress(false)
   }
+}
+
+function isEditable(element) {
+  if (!element || element.disabled || element.readOnly) {
+    return false
+  }
+  if (element.isContentEditable || element.tagName === 'TEXTAREA') {
+    return true
+  }
+  return element.tagName === 'INPUT' && !ignoredInputTypes.includes(element.type)
+}
+
+function getNumericMode(element) {
+  const inputMode = (element.getAttribute('inputmode') || '').toLowerCase()
+  if (element.type === 'number' || inputMode === 'decimal') {
+    return 'decimal'
+  }
+  if (element.type === 'tel' || inputMode === 'tel') {
+    return 'tel'
+  }
+  if (inputMode === 'numeric') {
+    return 'numeric'
+  }
+  return null
 }
 
 function onFocus(target) {
@@ -481,23 +577,14 @@ function onFocus(target) {
   }
   onFocusOut()
   inputElement = target
-  if(['checkbox', 'radio', 'button', 'color', 'image', 'file', 'hidden'].includes(target.type.toLowerCase())) {
-    return;
-  }
-  if(target.type.toLowerCase() === 'number') {
-    inputElementNumeric = true
-    inputElement.type="text"
-    if(inputElement.value) {
-      inputElement.selectionStart = inputElement.value.length
-    }
-  }
+  numericMode = getNumericMode(target)
+  updateLayout();
 
   if (inputElement.matches(".no-keyboard")) {
     showKeyboardToggler();
     return;
   }
 
-  updateLayout();
   hideKeyboardToggler();
   if (!enableKeyboard) {
     hideKeyboard();
@@ -505,13 +592,42 @@ function onFocus(target) {
   }
 
   showKeyboard();
+}
 
-  const remainingHeight = window.innerHeight - keyboardElement.offsetHeight
-  const bodyRect = document.body.getBoundingClientRect().top;
-  const elementRect = inputElement.getBoundingClientRect().top;
-  const elementPosition = elementRect - bodyRect;
-  const offsetPosition = elementPosition - (remainingHeight / 2);
-  window.scrollTo({ top: offsetPosition, behavior: 'smooth' });
+// Scrolls the scrollable ancestors and then the window, but only as far as needed,
+// so that the element ends up a bit above the keyboard
+function ensureVisible(element) {
+  if (!element?.isConnected || !isKeyboardShown()) {
+    return
+  }
+  const keyboardTop = keyboardElement.getBoundingClientRect().top
+
+  let parent = element.parentElement || element.getRootNode()?.host
+  while (parent && parent !== document.body && parent !== document.documentElement) {
+    const overflowY = window.getComputedStyle(parent).overflowY
+    if (/(auto|scroll|overlay)/.test(overflowY) && parent.scrollHeight > parent.clientHeight) {
+      const parentRect = parent.getBoundingClientRect()
+      const top = parentRect.top + parent.clientTop
+      const bottom = Math.min(top + parent.clientHeight, keyboardTop)
+      scrollIntoRange(parent, element.getBoundingClientRect(), top, bottom)
+    }
+    parent = parent.parentElement || parent.getRootNode()?.host
+  }
+  scrollIntoRange(window, element.getBoundingClientRect(), 0, keyboardTop)
+}
+
+function scrollIntoRange(scroller, rect, top, bottom) {
+  let delta = 0
+  if (rect.bottom > bottom - visibleMargin) {
+    // Scroll down, but never so far that the top of the element leaves the visible range
+    delta = Math.min(rect.bottom - bottom + visibleMargin, rect.top - top - visibleMargin)
+    delta = Math.max(delta, 0)
+  } else if (rect.top < top + visibleMargin) {
+    delta = rect.top - top - visibleMargin
+  }
+  if (delta !== 0) {
+    scroller.scrollBy({ top: delta, behavior: 'instant' })
+  }
 }
 
 function showKeyboardToggler() {
@@ -535,60 +651,52 @@ function toggleKeyboard() {
 }
 
 function handleEnter() {
-  const tag = inputElement.tagName.toLowerCase();
-  if (inputElement.isContentEditable || tag === 'textarea') {
-    if(shiftPressed) {
-      triggerFormSubmit(inputElement)
-      return;
+  const element = inputElement
+  pressKey('Enter', () => {
+    if (element.isContentEditable) {
+      if (!execEdit('insertLineBreak')) {
+        insertText('\n')
+      }
+      return
     }
-    handleAddCharacters('\n')
-    return
-  }
-  if (tag === 'input') {
-    triggerFormSubmit(inputElement)
-    return
-  }
-  triggerElementAction()
+    if (element.tagName === 'TEXTAREA') {
+      insertText('\n')
+      return
+    }
+    if (triggerFormSubmit(element)) {
+      onFocusOut()
+    }
+  })
 }
 
 function handleTab(forward = true) {
-  let focusable = Array.from(
-    document.querySelectorAll('textarea, input, [tabindex]:not([tabindex="-1"])')
-  ).filter(el => !el.disabled && el.tabIndex >= 0 && el.offsetParent !== null && isVisible(el));
-  focusable = focusable.filter(el => ['input', 'textarea'].includes(el.tagName.toLowerCase()))
-
-  const active = document.activeElement;
-  const index = focusable.indexOf(active);
-
-  let nextIndex;
-  if (forward) {
-    nextIndex = (index + 1) % focusable.length;
-  } else {
-    nextIndex = (index - 1 + focusable.length) % focusable.length;
-  }
-
-  focusable[nextIndex].focus();
+  const element = inputElement
+  pressKey('Tab', () => {
+    const focusable = Array.from(document.querySelectorAll('input, textarea, [contenteditable]'))
+      .filter(el => isEditable(el) && el.tabIndex >= 0 && isVisible(el))
+    if (!focusable.length) {
+      return
+    }
+    const index = focusable.indexOf(element)
+    let nextIndex;
+    if (forward) {
+      nextIndex = (index + 1) % focusable.length;
+    } else {
+      nextIndex = (index - 1 + focusable.length) % focusable.length;
+    }
+    focusable[nextIndex].focus();
+  })
 }
 
 function onFocusOut() {
   if(inputElement) {
-    recoverNumeric()
-    inputElement.blur()
+    const element = inputElement
     inputElement = null
+    element.blur()
   }
+  numericMode = null
   hideKeyboard()
   hideKeyboardToggler()
-}
-
-function recoverNumeric() {
-  if(inputElementNumeric) {
-    if (inputElement.value && inputElement.value.charAt(inputElement.value.length - 1) === '.') {
-      inputElement.value = inputElement.value.substring(0, inputElement.value.length - 1)
-      performNativeKeyPress(inputElement, String('.').charCodeAt(0))
-    }
-    inputElement.type="number"
-    inputElementNumeric = false
-  }
 }
 
 function showKeyboard() {
@@ -597,37 +705,59 @@ function showKeyboard() {
     return;
   }
 
-  const dialogs = document.querySelectorAll('.fixed-full')
   if(keyboardHideTask != null) {
     clearTimeout(keyboardHideTask)
     keyboardHideTask = null;
   }
-  keyboardElement.style = ""
-  let keyboardHeight = keyboardElement.offsetHeight
-  const style = "padding-bottom: " + String(keyboardHeight) + "px !important"
-  document.body.style.paddingBottom = style
-  for(let fixed of dialogs) {
-    fixed.style = style
+  keyboardElement.style.display = ""
+  updateKeyboardSpace()
+  ensureVisible(inputElement)
+}
+
+function setImportantPadding(element, value) {
+  if (!savedPaddings.has(element)) {
+    savedPaddings.set(element, {
+      value: element.style.getPropertyValue('padding-bottom'),
+      priority: element.style.getPropertyPriority('padding-bottom')
+    })
   }
+  element.style.setProperty('padding-bottom', value, 'important')
+}
+
+// Makes room below the page (and full screen overlays) so everything can be scrolled above the keyboard
+function updateKeyboardSpace() {
+  keyboardHeight = keyboardElement.offsetHeight
+  const height = keyboardHeight + 'px'
+  document.documentElement.style.setProperty('--vk-height', height)
+  // A bit more than the keyboard, so even the last field of the page can sit above it
+  setImportantPadding(document.body, (keyboardHeight + visibleMargin) + 'px')
+  for (const fixed of document.querySelectorAll('.fixed-full')) {
+    setImportantPadding(fixed, height)
+  }
+}
+
+function restoreKeyboardSpace() {
+  for (const [element, saved] of savedPaddings) {
+    if (saved.value) {
+      element.style.setProperty('padding-bottom', saved.value, saved.priority)
+    } else {
+      element.style.removeProperty('padding-bottom')
+    }
+  }
+  savedPaddings.clear()
+  document.documentElement.style.removeProperty('--vk-height')
+  keyboardHeight = 0
 }
 
 function getActiveInputElement() {
-  if (document.activeElement.matches(querySelector)) {
-    return document.activeElement
+  let active = document.activeElement
+  while (active?.shadowRoot?.activeElement) {
+    active = active.shadowRoot.activeElement
   }
-
-  if (document.activeElement.shadowRoot?.activeElement.matches(querySelector)) {
-    return document.activeElement.shadowRoot.activeElement
-  }
-
-  return null
+  return isEditable(active) ? active : null
 }
 
 function autoToggleKeyboard() {
-  if(isMouseDown) {
-    return
-  }
-
   const activeInputElement = getActiveInputElement()
 
   if(activeInputElement) {
@@ -646,13 +776,13 @@ function autoToggleKeyboard() {
 }
 
 function hideKeyboard() {
+  if (keyboardHideTask != null) {
+    clearTimeout(keyboardHideTask)
+  }
   keyboardHideTask = setTimeout(() => {
-    const dialogs = document.querySelectorAll('.fixed-full')
-    keyboardElement.style = "display: none"
     keyboardHideTask = null;
-    for(const fixed of dialogs) {
-      fixed.style = ""
-    }
+    keyboardElement.style.display = "none"
+    restoreKeyboardSpace()
   })
 }
 
@@ -680,9 +810,10 @@ export function updateLayout() {
   if(!keyboard) {
     return
   }
-  if(inputElementNumeric) {
+  keyboardElement.classList.toggle('vk-numeric', !!numericMode)
+  if(numericMode) {
     keyboard.setOptions({
-      layout: numericLayout,
+      layout: numericLayouts[numericMode],
       layoutName: "default"
     })
     keyboard.removeButtonTheme("{downkeyboard}", "hg-downkeyboard-standard")

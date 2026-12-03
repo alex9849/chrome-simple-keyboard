@@ -2,7 +2,7 @@
   "private": false,
   "name": "simple-virtual-keyboard",
   "description": "A native virtual keyboard based on the simple-keyboard package",
-  "version": "0.5.7",
+  "version": "0.6.0",
   "author": {
     "name": "Alexander Liggesmeyer",
     "email": "projects@liggesmeyer.net",
@@ -15,8 +15,8 @@
     "build": "extension build --polyfill"
   },
   "dependencies": {
-    "simple-keyboard": "^3.8.49",
-    "simple-keyboard-layouts": "^3.4.79"
+    "simple-keyboard": "^3.8.211",
+    "simple-keyboard-layouts": "^3.4.289"
   },
   "devDependencies": {
     "extension": "^2.0.0-rc.23"

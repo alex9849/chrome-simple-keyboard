@@ -56,11 +56,11 @@
     box-sizing: border-box;
     cursor: pointer;
     display: flex;
-    height: 40px;
+    height: var(--vk-key-height, 40px);
     justify-content: center;
-    padding: 5px;
+    padding: 2px;
     color: black;
-    font-size: 20px;
+    font-size: calc(var(--vk-key-height, 40px) * 0.45);
 }
 
 .hg-theme-default .hg-button.hg-standardBtn {
@@ -182,6 +182,8 @@ li.hg-candidate-box-list-item:active {
 }
 
 #virtual-keyboard {
+    /* Five rows of keys take up to ~38% of the screen height */
+    --vk-key-height: clamp(32px, calc((min(38vh, 340px) - 40px) / 5), 58px);
     top: unset;
     bottom: 0;
     border-radius: 10px 10px 0 0;
@@ -190,15 +192,38 @@ li.hg-candidate-box-list-item:active {
     position: fixed;
     z-index: 20000;
     width: 100%;
-    max-width: 1440px;
+    max-width: 1100px;
     background: #e3e3e3;
     background: linear-gradient(to right bottom,#eee,#ebebeb,#e8e8e8,#e6e6e6,#e3e3e3);
     -webkit-box-shadow: inset 1px 1px 0 rgba(255,255,255,.25),0 0 20px -8px rgba(0,0,0,.15);
     box-shadow: inset 1px 1px 0 rgba(255,255,255,.25),0 0 20px -8px rgba(0,0,0,.15);
-    padding: 25px 20px 20px;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
     left: 0;
     right: 0;
     margin: auto;
+}
+
+#virtual-keyboard.vk-numeric {
+    max-width: 520px;
+}
+
+@media (max-width: 600px) {
+    #virtual-keyboard {
+        padding-left: 2px;
+        padding-right: 2px;
+    }
+
+    #virtual-keyboard .hg-theme-default {
+        padding: 3px;
+    }
+
+    #virtual-keyboard .hg-theme-default .hg-row:not(:last-child) {
+        margin-bottom: 4px;
+    }
+
+    #virtual-keyboard .hg-theme-default .hg-row .hg-button:not(:last-child) {
+        margin-right: 3px;
+    }
 }
 
 #virtual-keyboard .keyboard-wrapper {
@@ -223,8 +248,8 @@ li.hg-candidate-box-list-item:active {
 
 #keyboard-toggler {
     position: fixed;
-    width: 4vw;
-    height: 4vw;
+    width: clamp(40px, 4vw, 64px);
+    height: clamp(40px, 4vw, 64px);
     bottom: 10px;
     right: 10px;
     border-radius: 50%;

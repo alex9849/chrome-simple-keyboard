@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/chrome-manifest.json",
   "manifest_version": 3,
-  "version": "0.5.6",
+  "version": "0.6.0",
   "name": "simple-virtual-keyboard",
   "chromium:key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6v2M+NZplC6IRmj6OVHhnzBfRfSIDm2rE3PNOyVLKSykOssh3onIDXcnrbQxIVe+pCqNQPvF+zSLTmvv81YkYCY2nnMPYSOxJC6MPIee4NW+MFfCKUapt9a8TTL7W2EHrO8apvztop5WglcyTXdT4JPsl0LFV5Kz481cI1SHapL1tCWmRJx3IyZpNcYwnfUrSNUWeVoQY08pYZiF1hFSrjTWoxDgXLwUjN5Vns5/Y9dTgUfzcTND43WZ8siSwuzzZ01YLD8VrQO2y2KlYAbZEddBl+ne29OPpW+GgcE861cpNvWZvnyca3swr9wYduhbTgADZef/Fc6Y94/8KTHqIwIDAQAB",
   "description": "A native virtual keyboard based on the simple-keyboard package.",
@@ -26,6 +26,9 @@
       "run_at": "document_idle",
       "js": [
         "content/keyboard/contentScript.js"
+      ],
+      "css": [
+        "content/keyboard/contentScript.css"
       ]
     }
   ],
