@@ -2,7 +2,7 @@
 
 import Keyboard from 'simple-keyboard';
 import keyboardStyles from './keyboardStyles';
-import {isVisible, triggerFormSubmit, dispatchKeyEvent, setNativeValue, getComposedParent} from './utils'
+import {isVisible, triggerFormSubmit, dispatchKeyEvent, setNativeValue, getComposedParent, readableTextColor} from './utils'
 import {languageLayouts, resolveLanguage, buildLayout} from './layouts'
 
 export {languageLayouts, resolveLanguage}
@@ -51,6 +51,10 @@ let numericMode = null
 let keyboardHideTask = null;
 let focusTask = null;
 let languageName = 'english';
+// 'auto' (the system's colour scheme), 'light' or 'dark'
+let theme = 'auto';
+// { color, text }: the accent colour (Enter, caps lock, selected long-press option), null for the default
+let accent = null;
 // Layers of the current language and field, see buildLayout()
 let layout = null;
 // 'letters', 'symbols' or 'symbols2'
@@ -110,6 +114,50 @@ export function setLanguageLayout(name) {
 
 export function getLanguageLayout() {
   return languageName
+}
+
+export function setKeyboardTheme(value) {
+  theme = ['light', 'dark'].includes(value) ? value : 'auto'
+  applyTheme()
+}
+
+// textColor is optional: black or white, whichever is easier to read on the accent
+export function setKeyboardAccent(color, textColor) {
+  accent = color ? { color, text: textColor || getReadableTextColor(color) } : null
+  applyTheme()
+}
+
+function getReadableTextColor(color) {
+  const text = readableTextColor(color)
+  if (text) {
+    return text
+  }
+  // Named and other colours: the browser converts them to rgb()
+  const probe = document.createElement('span')
+  probe.style.color = color
+  document.documentElement.append(probe)
+  const rgb = window.getComputedStyle(probe).color
+  probe.remove()
+  return readableTextColor(rgb) || '#fff'
+}
+
+// Inline values on the host: they win over the stylesheet and over page rules
+function applyTheme() {
+  if (!keyboardHost) {
+    return
+  }
+  if (theme === 'auto') {
+    keyboardHost.removeAttribute('theme')
+  } else {
+    keyboardHost.setAttribute('theme', theme)
+  }
+  if (accent) {
+    keyboardHost.style.setProperty('--vk-accent', accent.color)
+    keyboardHost.style.setProperty('--vk-accent-text', accent.text)
+  } else {
+    keyboardHost.style.removeProperty('--vk-accent')
+    keyboardHost.style.removeProperty('--vk-accent-text')
+  }
 }
 
 export function setEnableKeyboard(value) {
@@ -210,6 +258,7 @@ export function setupKeyboard() {
   // A custom element with a shadow root keeps page styles out of the keyboard and the keyboard styles out of the page
   keyboardHost = document.createElement('virtual-keyboard')
   const shadowRoot = createShadowRoot(keyboardHost)
+  applyTheme()
   document.body.append(keyboardHost)
 
   keyboardElement = document.createElement('div')
@@ -1077,6 +1126,7 @@ function render() {
       ...keyDisplay,
       ...(letters ? layout.display : {}),
       "{enter}": getEnterLabel(inputElement),
+      "{shift}": shift === 'off' ? '⇧' : '⬆',
       "{abc}": latinLetters ? 'ABC' : nativeLabel,
       // The key shows the letters it switches to
       "{lang}": latinLetters ? nativeLabel : 'ABC'

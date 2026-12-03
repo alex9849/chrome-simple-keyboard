@@ -92,3 +92,27 @@ export function setNativeValue(element, value) {
     }
     element.dispatchEvent(new Event('input', { bubbles: true }));
 }
+
+// Black or white, whichever is easier to read on the colour (#rgb, #rrggbb, rgb() or rgba()); null for other formats
+export function readableTextColor(color) {
+    const value = String(color).trim();
+    let rgb = null;
+    const hex = value.match(/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i);
+    if (hex) {
+        const digits = hex[1].length <= 4 ? [...hex[1]].map(d => d + d) : hex[1].match(/../g);
+        rgb = digits.slice(0, 3).map(d => parseInt(d, 16));
+    }
+    const fn = value.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
+    if (fn) {
+        rgb = fn.slice(1, 4).map(Number);
+    }
+    if (!rgb) {
+        return null;
+    }
+    // Relative luminance (WCAG): black text from 0.2 on, white near the tie (~0.18), as on most accent colours
+    const [r, g, b] = rgb.map(c => {
+        c /= 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2 ? '#000' : '#fff';
+}

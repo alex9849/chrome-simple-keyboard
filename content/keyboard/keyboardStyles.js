@@ -1,8 +1,42 @@
-// The keyboard lives in a shadow root, so these styles neither leak into the page nor pick up page styles
+// Colours of the dark theme, chosen with theme="dark" or by the system when no theme is set
+const dark = `
+    --vk-bg: #202124;
+    --vk-key: #3c4043;
+    --vk-key-active: #5f6368;
+    --vk-key-border: #17181a;
+    --vk-key-text: #e8eaed;
+    --vk-fn-key: #55585d;
+    --vk-fn-key-active: #6e7176;
+    --vk-hint: #9aa0a6;
+    --vk-popup: #3c4043;
+    --vk-shadow: rgba(0, 0, 0, .6);
+`
+
+// The keyboard lives in a shadow root, so these styles neither leak into the page nor pick up page styles.
+// The colours are custom properties on the host: "all" doesn't reset them, and a page rule for the
+// virtual-keyboard element wins over these defaults.
 export default `
 :host {
     all: initial !important;
     display: contents !important;
+    --vk-bg: #e8eaed;
+    --vk-key: #fff;
+    --vk-key-active: #d2d5da;
+    --vk-key-border: #aeb3b9;
+    --vk-key-text: #202124;
+    --vk-fn-key: #cdd1d6;
+    --vk-fn-key-active: #b9bec5;
+    --vk-hint: #70757a;
+    --vk-popup: #fff;
+    --vk-shadow: rgba(0, 0, 0, .3);
+    --vk-accent: #1a73e8;
+    --vk-accent-text: #fff;
+}
+
+:host([theme="dark"]) {${dark}}
+
+@media (prefers-color-scheme: dark) {
+    :host(:not([theme="light"])) {${dark}}
 }
 
 .hg-theme-default {
@@ -56,8 +90,8 @@ export default `
     min-width: 0;
     position: relative;
     align-items: center;
-    background: #fff;
-    border-bottom: 1px solid #aeb3b9;
+    background: var(--vk-key);
+    border-bottom: 1px solid var(--vk-key-border);
     border-radius: 6px;
     box-sizing: border-box;
     cursor: pointer;
@@ -65,41 +99,41 @@ export default `
     height: var(--vk-key-height, 40px);
     justify-content: center;
     padding: 2px;
-    color: #202124;
+    color: var(--vk-key-text);
     font-size: calc(var(--vk-key-height, 40px) * 0.42);
 }
 
 .hg-theme-default .hg-button.hg-activeButton {
-    background: #d2d5da
+    background: var(--vk-key-active)
 }
 
 .hg-theme-default .hg-button.vk-fn {
-    background: #cdd1d6;
+    background: var(--vk-fn-key);
     font-size: calc(var(--vk-key-height, 40px) * 0.36);
 }
 
 .hg-theme-default .hg-button.vk-fn.hg-activeButton {
-    background: #b9bec5;
+    background: var(--vk-fn-key-active);
 }
 
 .hg-theme-default .hg-button.vk-enter {
-    background: #1a73e8;
-    color: #fff;
+    background: var(--vk-accent);
+    color: var(--vk-accent-text);
 }
 
 .hg-theme-default .hg-button.vk-spacer {
     visibility: hidden;
 }
 
-/* One capital: white key with a blue arrow; caps lock: blue key with a bar under the arrow */
+/* One capital: a light key with a filled arrow; caps lock: the accent colour and a bar under the arrow */
 .hg-theme-default .hg-button.vk-shift-once {
-    background: #fff;
-    color: #1a73e8;
+    background: var(--vk-key);
+    color: var(--vk-key-text);
 }
 
 .hg-theme-default .hg-button.vk-shift-lock {
-    background: #1a73e8;
-    color: #fff;
+    background: var(--vk-accent);
+    color: var(--vk-accent-text);
 }
 
 .hg-theme-default .hg-button.vk-shift-lock::after {
@@ -111,7 +145,7 @@ export default `
     margin-left: -9px;
     height: 3px;
     border-radius: 2px;
-    background: #fff;
+    background: var(--vk-accent-text);
 }
 
 .vk-hint {
@@ -119,7 +153,7 @@ export default `
     top: 2px;
     right: 6px;
     font-size: calc(var(--vk-key-height, 40px) * 0.24);
-    color: #70757a;
+    color: var(--vk-hint);
     line-height: 1.2;
 }
 
@@ -138,9 +172,9 @@ export default `
     box-sizing: border-box;
     gap: 2px;
     padding: 4px;
-    background: #fff;
+    background: var(--vk-popup);
     border-radius: 8px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, .3);
+    box-shadow: 0 2px 10px var(--vk-shadow);
 }
 
 .vk-popup-item {
@@ -151,12 +185,12 @@ export default `
     justify-content: center;
     font-size: calc(var(--vk-key-height, 40px) * 0.45);
     border-radius: 6px;
-    color: #202124;
+    color: var(--vk-key-text);
 }
 
 .vk-popup-item.vk-selected {
-    background: #1a73e8;
-    color: #fff;
+    background: var(--vk-accent);
+    color: var(--vk-accent-text);
 }
 
 #virtual-keyboard {
@@ -174,8 +208,8 @@ export default `
     z-index: 20000;
     width: 100%;
     max-width: 1100px;
-    background: #e8eaed;
-    box-shadow: 0 0 20px -8px rgba(0,0,0,.15);
+    background: var(--vk-bg);
+    box-shadow: 0 0 20px -8px var(--vk-shadow);
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
     left: 0;
     right: 0;
